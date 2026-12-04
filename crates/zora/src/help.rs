@@ -231,7 +231,8 @@ impl Command {
             let mut buffer = Vec::new();
             let wrote = match section {
                 HelpSection::Usage => {
-                    let usage_parts = self.usage_parts(!visible_flags.is_empty());
+                    let has_flags = !visible_flags.is_empty() || !visible_inherited.is_empty();
+                    let usage_parts = self.usage_parts(has_flags);
                     writeln!(&mut buffer, "{}", styled_heading("Usage:", color))?;
                     if usage_parts.is_empty() {
                         writeln!(&mut buffer, "  {usage_prefix}")?;

@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Built-in help, completion, and version flags/subcommands with opt-out
   switches. Subcommands that define a version accept `--version` and print
   their own version line.
+- Subcommand help usage includes `[flags]` when only inherited persistent
+  flags are available.
 - Shell completion scripts for bash, zsh, fish, and PowerShell plus the
   hidden `__complete` protocol and dynamic completion callbacks.
 - Completion callbacks expose best-effort flag values and presence through

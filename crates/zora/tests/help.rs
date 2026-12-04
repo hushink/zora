@@ -103,6 +103,29 @@ Global Flags:
 }
 
 #[test]
+fn inherited_flags_are_included_in_subcommand_usage() {
+    let command = Command::new("app")
+        .persistent_flag(
+            Flag::new("verbose", ValueParser::bool())
+                .short('v')
+                .help("Verbose output"),
+        )
+        .subcommand(
+            Command::new("serve")
+                .disable_help_flag()
+                .action(|_| Ok(())),
+        );
+
+    let mut output = Vec::new();
+    command
+        .render_help_for_path(&["app".to_owned(), "serve".to_owned()], &mut output)
+        .unwrap();
+    let text = String::from_utf8(output).unwrap();
+
+    assert!(text.contains("app serve [flags]"), "{text}");
+}
+
+#[test]
 fn renders_required_and_default_annotations() {
     let command = Command::new("app")
         .flag(
