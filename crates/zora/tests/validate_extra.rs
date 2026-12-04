@@ -1,4 +1,4 @@
-use zora::{Command, Flag, ValueParser};
+use zora::{Command, Flag, Group, Positional, ValueParser};
 
 fn bool_flag(name: &str) -> Flag {
     Flag::new(name, ValueParser::bool())
@@ -92,4 +92,155 @@ fn rejects_user_defined_version_flag_when_version_is_set() {
         .unwrap_err();
 
     assert!(err.to_string().contains("--version"), "{err}");
+}
+
+#[test]
+fn rejects_required_together_referencing_unknown_flag() {
+    let err = Command::new("app")
+        .flag(bool_flag("user"))
+        .required_together(["user", "missing"])
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("unknown flag '--missing'"),
+        "{err}"
+    );
+}
+
+#[test]
+fn rejects_one_required_referencing_unknown_flag() {
+    let err = Command::new("app")
+        .flag(bool_flag("user"))
+        .one_required(["user", "missing"])
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("unknown flag '--missing'"),
+        "{err}"
+    );
+}
+
+#[test]
+fn rejects_mutually_exclusive_referencing_unknown_flag() {
+    let err = Command::new("app")
+        .flag(bool_flag("json"))
+        .mutually_exclusive(["json", "missing"])
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("unknown flag '--missing'"),
+        "{err}"
+    );
+}
+
+#[test]
+fn accepts_constraints_referencing_inherited_persistent_flags() {
+    Command::new("app")
+        .persistent_flag(bool_flag("verbose"))
+        .subcommand(
+            Command::new("serve")
+                .flag(bool_flag("port"))
+                .one_required(["verbose", "port"])
+                .action(|_| Ok(())),
+        )
+        .validate()
+        .unwrap();
+}
+
+#[test]
+fn rejects_empty_constraint_group() {
+    let err = Command::new("app")
+        .required_together(Vec::<String>::new())
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(err.to_string().contains("cannot be empty"), "{err}");
+}
+
+#[test]
+fn rejects_repeated_flag_in_constraint() {
+    let err = Command::new("app")
+        .flag(bool_flag("json"))
+        .mutually_exclusive(["json", "json"])
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(err.to_string().contains("repeats '--json'"), "{err}");
+}
+
+#[test]
+fn rejects_unknown_command_group() {
+    let err = Command::new("app")
+        .subcommand(Command::new("serve").in_group("missing").action(|_| Ok(())))
+        .validate()
+        .unwrap_err();
+
+    assert!(err.to_string().contains("unknown group 'missing'"), "{err}");
+}
+
+#[test]
+fn rejects_duplicate_command_groups() {
+    let err = Command::new("app")
+        .group(Group::new("core", "Core"))
+        .group(Group::new("core", "Core again"))
+        .subcommand(Command::new("serve").action(|_| Ok(())))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("duplicate command group 'core'"),
+        "{err}"
+    );
+}
+
+#[test]
+fn rejects_duplicate_positional_names() {
+    let err = Command::new("app")
+        .positional(Positional::new("file"))
+        .positional(Positional::new("file").optional())
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string()
+            .contains("duplicate positional argument 'file'"),
+        "{err}"
+    );
+}
+
+#[test]
+fn rejects_empty_flag_name() {
+    let err = Command::new("app")
+        .flag(bool_flag(""))
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("flag name cannot be empty"),
+        "{err}"
+    );
+}
+
+#[test]
+fn rejects_empty_positional_name() {
+    let err = Command::new("app")
+        .positional(Positional::new(""))
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("positional name cannot be empty"),
+        "{err}"
+    );
 }

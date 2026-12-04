@@ -19,7 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `zora-cli`: a `zora` binary with `new` scaffolding, embedded derive/builder
   templates, and optional git initialization.
 - Core introspection accessors for command, flag, and positional metadata.
+- `Command::persistent_flags` for reading the flags a command exposes to its
+  descendants.
 - `Command::configure_subcommand` for attaching behavior to derived trees.
+- Stricter command validation: flag constraints must reference known flags and
+  cannot be empty or repeat a flag; command group identifiers must be unique
+  and referenced correctly; flag and positional names must be non-empty and
+  positionals unique.
 
 ## [0.1.0] - TBD
 

@@ -116,6 +116,11 @@ impl Command {
         self.flags.iter().chain(self.persistent_flags.iter())
     }
 
+    /// Returns this command's persistent flags, which descendants inherit.
+    pub fn persistent_flags(&self) -> &[Flag] {
+        &self.persistent_flags
+    }
+
     /// Returns the command's positional arguments in declaration order.
     pub fn positionals(&self) -> &[Positional] {
         &self.positionals
@@ -718,6 +723,7 @@ impl Command {
     fn validate_self(&self, path: &[String], inherited: &[&Flag]) -> Result<(), BuildError> {
         self.validate_name_and_subcommands(path)?;
         self.validate_flags(path, inherited)?;
+        self.validate_flag_constraints(path, inherited)?;
         self.validate_positionals(path)?;
         self.validate_handlers(path)
     }
@@ -725,6 +731,25 @@ impl Command {
     fn validate_name_and_subcommands(&self, path: &[String]) -> Result<(), BuildError> {
         if self.name.is_empty() {
             return Err(BuildError::new(path, "command name cannot be empty"));
+        }
+
+        let mut group_ids = HashSet::new();
+        for group in &self.groups {
+            if group.id.is_empty() {
+                return Err(BuildError::new(path, "command group id cannot be empty"));
+            }
+            if group.heading.is_empty() {
+                return Err(BuildError::new(
+                    path,
+                    format!("command group '{}' has an empty heading", group.id),
+                ));
+            }
+            if !group_ids.insert(group.id.as_str()) {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate command group '{}'", group.id),
+                ));
+            }
         }
 
         let mut seen: HashSet<String> = HashSet::new();
@@ -749,6 +774,17 @@ impl Command {
                     ));
                 }
             }
+            if let Some(group_id) = &subcommand.group_id
+                && !group_ids.contains(group_id.as_str())
+            {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "command '{}' belongs to unknown group '{}'",
+                        subcommand.name, group_id
+                    ),
+                ));
+            }
         }
 
         Ok(())
@@ -758,6 +794,9 @@ impl Command {
         let mut seen_long = HashSet::new();
         let mut seen_short = HashSet::new();
         for flag in self.flags.iter().chain(self.persistent_flags.iter()) {
+            if flag.name.is_empty() {
+                return Err(BuildError::new(path, "flag name cannot be empty"));
+            }
             if self.help_flag_enabled && flag.name == "help" {
                 return Err(BuildError::new(
                     path,
@@ -827,9 +866,64 @@ impl Command {
         Ok(())
     }
 
+    fn validate_flag_constraints(
+        &self,
+        path: &[String],
+        inherited: &[&Flag],
+    ) -> Result<(), BuildError> {
+        let known: HashSet<&str> = self
+            .flags
+            .iter()
+            .chain(self.persistent_flags.iter())
+            .chain(inherited.iter().copied())
+            .map(|flag| flag.name.as_str())
+            .collect();
+
+        let groups = self
+            .required_together
+            .iter()
+            .chain(self.one_required.iter())
+            .chain(self.mutually_exclusive.iter());
+        for group in groups {
+            if group.is_empty() {
+                return Err(BuildError::new(
+                    path,
+                    "flag constraint group cannot be empty",
+                ));
+            }
+            let mut seen = HashSet::new();
+            for name in group {
+                if !known.contains(name.as_str()) {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag constraint references unknown flag '--{name}'"),
+                    ));
+                }
+                if !seen.insert(name.as_str()) {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag constraint group repeats '--{name}'"),
+                    ));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     fn validate_positionals(&self, path: &[String]) -> Result<(), BuildError> {
         let mut last_optional: Option<&str> = None;
+        let mut seen: HashSet<&str> = HashSet::new();
         for (index, positional) in self.positionals.iter().enumerate() {
+            if positional.name.is_empty() {
+                return Err(BuildError::new(path, "positional name cannot be empty"));
+            }
+            if !seen.insert(positional.name.as_str()) {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate positional argument '{}'", positional.name),
+                ));
+            }
             if positional.min > 0 {
                 if let Some(optional) = last_optional {
                     return Err(BuildError::new(

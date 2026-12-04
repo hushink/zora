@@ -62,6 +62,16 @@ fn exposes_required_and_deprecated_flag_metadata() {
 }
 
 #[test]
+fn exposes_persistent_flags_separately() {
+    let command = Command::new("app")
+        .flag(Flag::new("local", ValueParser::bool()))
+        .persistent_flag(Flag::new("global", ValueParser::bool()));
+
+    let names: Vec<&str> = command.persistent_flags().iter().map(Flag::name).collect();
+    assert_eq!(names, ["global"]);
+}
+
+#[test]
 fn exposes_positional_metadata() {
     let required = Positional::new("files")
         .num_args(1..=3)
