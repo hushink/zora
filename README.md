@@ -137,7 +137,10 @@ zora does not depend on any async runtime; the caller drives the future.
 
 `zora-derive` provides `ZoraParser` for root structs and `ZoraSubcommand` for
 subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
-positional arguments. Actions are attached after the metadata is built.
+positional arguments. Doc comments become command `about`/`long_about` text and
+flag help unless an explicit attribute overrides them; `#[zora(skip)]` excludes
+a field, and `#[zora(possible_values = "a,b")]` constrains flag or positional
+values. Actions can be bound directly with `#[zora(action = "path")]`.
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
@@ -153,23 +156,22 @@ struct App {
 
 #[derive(ZoraSubcommand)]
 enum Commands {
-    #[zora(about = "Start the server")]
+    /// Start the server
+    #[zora(action = "serve")]
     Serve {
         #[zora(short = 'p', help = "Port", default = "8080")]
         port: u16,
     },
 }
 
+fn serve(ctx: &zora::Ctx<'_>) -> zora::Result<()> {
+    let port = ctx.matches.get_one::<u16>("port").copied().unwrap_or(8080);
+    println!("serving on port {port}");
+    Ok(())
+}
+
 fn main() -> zora::ExitCode {
-    App::command()
-        .configure_subcommand("serve", |command| {
-            command.action(|ctx| {
-                let port = ctx.matches.get_one::<u16>("port").copied().unwrap_or(8080);
-                println!("serving on port {port}");
-                Ok(())
-            })
-        })
-        .run()
+    App::command().run()
 }
 ```
 
@@ -217,8 +219,8 @@ completion, hooks, async execution, and configuration. `zora-doc` generates
 Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
-Planned next steps: derive action binding and async macro support, plus
-documentation polish such as inherited persistent flags on subcommand pages.
+Planned next steps: async action support for derives, plus documentation
+polish such as inherited persistent flags on subcommand pages.
 
 ## License
 

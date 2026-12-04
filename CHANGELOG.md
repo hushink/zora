@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `zora-derive`: `ZoraParser` and `ZoraSubcommand` derive macros, with
   `trybuild` compile-fail coverage.
+- `zora-derive`: `#[zora(action = "...")]` action binding, doc-comment
+  `about`/`long_about`/help fallback, `#[zora(skip)]`, and comma-separated
+  `possible_values` on flags and positionals.
 - `zora-doc`: Markdown and man page rendering plus command-tree file
   generation.
 - `zora-cli`: a `zora` binary with `new` scaffolding, embedded derive/builder

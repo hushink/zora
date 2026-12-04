@@ -126,7 +126,10 @@ async fn main() -> zora::ExitCode {
 ## Derive 宏
 
 `zora-derive` 提供 `ZoraParser`（根结构体）与 `ZoraSubcommand`（子命令枚举）。
-字段映射为 flag，`#[zora(positional)]` 标记位置参数；action 在元数据构建后挂载。
+字段映射为 flag，`#[zora(positional)]` 标记位置参数。文档注释自动成为命令的
+`about`/`long_about` 与 flag help（显式属性优先）；`#[zora(skip)]` 排除字段，
+`#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
+`#[zora(action = "path")]` 直接绑定 action。
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
@@ -142,23 +145,22 @@ struct App {
 
 #[derive(ZoraSubcommand)]
 enum Commands {
-    #[zora(about = "启动服务")]
+    /// 启动服务
+    #[zora(action = "serve")]
     Serve {
         #[zora(short = 'p', help = "端口", default = "8080")]
         port: u16,
     },
 }
 
+fn serve(ctx: &zora::Ctx<'_>) -> zora::Result<()> {
+    let port = ctx.matches.get_one::<u16>("port").copied().unwrap_or(8080);
+    println!("serving on port {port}");
+    Ok(())
+}
+
 fn main() -> zora::ExitCode {
-    App::command()
-        .configure_subcommand("serve", |command| {
-            command.action(|ctx| {
-                let port = ctx.matches.get_one::<u16>("port").copied().unwrap_or(8080);
-                println!("serving on port {port}");
-                Ok(())
-            })
-        })
-        .run()
+    App::command().run()
 }
 ```
 
@@ -204,8 +206,8 @@ Command::new("app")
 `zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
-后续工作：derive 的 action 绑定与 async 宏支持，以及子命令文档合并继承
-persistent flag 等细节打磨。
+后续工作：derive 的 async action 支持，以及子命令文档合并继承 persistent flag
+等细节打磨。
 
 ## 许可证
 

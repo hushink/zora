@@ -2,8 +2,9 @@
 //!
 //! `#[derive(ZoraParser)]` builds command metadata for a struct, and
 //! `#[derive(ZoraSubcommand)]` attaches an enum's variants as subcommands.
-//! Actions are attached manually with `Command::action` or
-//! `Command::configure_subcommand`.
+//! Doc comments become `about`/`long_about`/help text unless explicit
+//! `#[zora(...)]` attributes override them. Actions can be attached with
+//! `#[zora(action = "path")]` or manually after the metadata is built.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
@@ -41,6 +42,7 @@ struct CommandAttrs {
     bin_name: Option<String>,
     aliases: Vec<String>,
     hidden: bool,
+    action: Option<syn::Path>,
 }
 
 #[derive(Default)]
@@ -52,7 +54,9 @@ struct FieldAttrs {
     global: bool,
     required: bool,
     default: Option<String>,
+    possible_values: Vec<String>,
     subcommand: bool,
+    skip: bool,
 }
 
 enum Container {
@@ -163,7 +167,11 @@ fn build_command_expr(
     let mut subcommand_type = None;
 
     for field in &fields.named {
-        match field_spec(field)? {
+        let attrs = field_attrs(&field.attrs)?;
+        if attrs.skip {
+            continue;
+        }
+        match field_spec(field, attrs)? {
             FieldSpec::Flag { expr: flag, global } => {
                 expr = if global {
                     quote!(#expr.persistent_flag(#flag))
@@ -220,12 +228,14 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     if attrs.hidden {
         expr = quote!(#expr.hidden());
     }
+    if let Some(action) = &attrs.action {
+        expr = quote!(#expr.action(#action));
+    }
 
     expr
 }
 
-fn field_spec(field: &Field) -> syn::Result<FieldSpec> {
-    let attrs = field_attrs(&field.attrs)?;
+fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     let ident = field
         .ident
         .as_ref()
@@ -242,6 +252,7 @@ fn field_spec(field: &Field) -> syn::Result<FieldSpec> {
             || attrs.help.is_some()
             || attrs.default.is_some()
             || attrs.required
+            || !attrs.possible_values.is_empty()
         {
             return Err(syn::Error::new_spanned(
                 field,
@@ -278,6 +289,13 @@ fn field_spec(field: &Field) -> syn::Result<FieldSpec> {
         if attrs.required {
             expr = quote!(#expr.required());
         }
+        if !attrs.possible_values.is_empty() {
+            let values = attrs
+                .possible_values
+                .iter()
+                .map(|value| LitStr::new(value, Span::call_site()));
+            expr = quote!(#expr.possible_values([#(#values),*]));
+        }
         return Ok(FieldSpec::Positional { expr });
     }
 
@@ -302,6 +320,13 @@ fn field_spec(field: &Field) -> syn::Result<FieldSpec> {
     if let Some(default) = &attrs.default {
         let lit = LitStr::new(default, Span::call_site());
         expr = quote!(#expr.default_value(#lit));
+    }
+    if !attrs.possible_values.is_empty() {
+        let values = attrs
+            .possible_values
+            .iter()
+            .map(|value| LitStr::new(value, Span::call_site()));
+        expr = quote!(#expr.possible_values([#(#values),*]));
     }
 
     Ok(FieldSpec::Flag {
@@ -412,12 +437,28 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.aliases.push(string_value(&meta)?);
             } else if meta.path.is_ident("hidden") {
                 parsed.hidden = true;
+            } else if meta.path.is_ident("action") {
+                let value = string_value(&meta)?;
+                parsed.action =
+                    Some(syn::parse_str::<syn::Path>(&value).map_err(|error| meta.error(error))?);
             } else {
                 return Err(meta.error("unsupported zora command attribute"));
             }
             Ok(())
         })?;
     }
+
+    if parsed.about.is_none()
+        && parsed.long_about.is_none()
+        && let Some(doc) = doc_comment(attrs)
+    {
+        let mut lines = doc.lines();
+        parsed.about = lines.next().map(str::to_owned);
+        if doc.lines().count() > 1 {
+            parsed.long_about = Some(doc);
+        }
+    }
+
     Ok(parsed)
 }
 
@@ -443,15 +484,58 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.global = true;
             } else if meta.path.is_ident("required") {
                 parsed.required = true;
+            } else if meta.path.is_ident("possible_values") {
+                let value = string_value(&meta)?;
+                parsed.possible_values = value
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|entry| !entry.is_empty())
+                    .map(str::to_owned)
+                    .collect();
             } else if meta.path.is_ident("subcommand") {
                 parsed.subcommand = true;
+            } else if meta.path.is_ident("skip") {
+                parsed.skip = true;
             } else {
                 return Err(meta.error("unsupported zora field attribute"));
             }
             Ok(())
         })?;
     }
+
+    if parsed.help.is_none() && !parsed.subcommand && !parsed.skip {
+        parsed.help = doc_comment(attrs);
+    }
+
     Ok(parsed)
+}
+
+fn doc_comment(attrs: &[Attribute]) -> Option<String> {
+    let mut lines = Vec::new();
+    for attr in attrs {
+        if !attr.path().is_ident("doc") {
+            continue;
+        }
+        let syn::Meta::NameValue(value) = &attr.meta else {
+            continue;
+        };
+        let syn::Expr::Lit(expression) = &value.value else {
+            continue;
+        };
+        let syn::Lit::Str(text) = &expression.lit else {
+            continue;
+        };
+        let line = text.value().trim().to_owned();
+        if !line.is_empty() {
+            lines.push(line);
+        }
+    }
+
+    if lines.is_empty() {
+        None
+    } else {
+        Some(lines.join("\n"))
+    }
 }
 
 fn string_value(meta: &ParseNestedMeta<'_>) -> syn::Result<String> {

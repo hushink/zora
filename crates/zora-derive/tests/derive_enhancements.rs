@@ -1,0 +1,129 @@
+use zora::Parsed;
+use zora_derive::{ZoraParser, ZoraSubcommand};
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+#[zora(name = "app", action = "App::run")]
+struct App {
+    #[zora(subcommand)]
+    commands: Commands,
+}
+
+impl App {
+    fn run(_ctx: &zora::Ctx<'_>) -> zora::Result<()> {
+        println!("root action");
+        Ok(())
+    }
+}
+
+#[derive(ZoraSubcommand)]
+#[allow(dead_code)]
+enum Commands {
+    #[zora(about = "Start the server", action = "serve_action")]
+    Serve,
+}
+
+fn serve_action(_ctx: &zora::Ctx<'_>) -> zora::Result<()> {
+    println!("serve action");
+    Ok(())
+}
+
+#[test]
+fn attaches_actions_from_attributes() {
+    let command = App::command();
+    command.validate().unwrap();
+
+    let invocation = match command.try_parse_from(["app", "serve"]).unwrap() {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+    let _ = command.execute(invocation).unwrap();
+
+    let invocation = match command.try_parse_from(["app"]).unwrap() {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+    let _ = command.execute(invocation).unwrap();
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+/// A documented command.
+///
+/// It has a longer description.
+struct Documented {
+    /// Verbose output
+    verbose: bool,
+}
+
+#[test]
+fn reads_doc_comments_as_metadata() {
+    let command = Documented::command();
+
+    assert_eq!(command.about_text(), Some("A documented command."));
+    assert_eq!(
+        command.long_about_text(),
+        Some("A documented command.\nIt has a longer description.")
+    );
+    let verbose = command
+        .flags()
+        .find(|flag| flag.name() == "verbose")
+        .expect("verbose flag");
+    assert_eq!(verbose.help_text(), Some("Verbose output"));
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+/// Documentation that loses to an explicit attribute.
+#[zora(about = "Explicit about")]
+struct Explicit {
+    verbose: bool,
+}
+
+#[test]
+fn explicit_command_metadata_wins_over_docs() {
+    let command = Explicit::command();
+    assert_eq!(command.about_text(), Some("Explicit about"));
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+struct Skipped {
+    /// Not exposed on the command line.
+    #[zora(skip)]
+    note: String,
+    #[zora(short = 'v')]
+    verbose: bool,
+}
+
+#[test]
+fn skips_fields_marked_as_skipped() {
+    let command = Skipped::command();
+    let names: Vec<&str> = command.flags().map(|flag| flag.name()).collect();
+    assert_eq!(names, ["verbose"]);
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+struct Values {
+    #[zora(possible_values = "json,yaml")]
+    format: String,
+    #[zora(positional, possible_values = "fast,slow")]
+    mode: Option<String>,
+}
+
+#[test]
+fn reads_possible_values() {
+    let command = Values::command();
+
+    let format = command
+        .flags()
+        .find(|flag| flag.name() == "format")
+        .unwrap();
+    assert_eq!(format.possible_value_list(), ["json", "yaml"]);
+
+    assert_eq!(
+        command.positionals()[0].possible_value_list(),
+        ["fast", "slow"]
+    );
+}
