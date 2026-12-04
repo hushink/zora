@@ -234,7 +234,7 @@ completion, hooks, async execution, and configuration. `zora-doc` generates
 Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
-Planned next steps: performance benchmarks and broader CI coverage.
+Planned next steps: performance benchmarks and more end-to-end examples.
 
 ## License
 

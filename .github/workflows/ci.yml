@@ -10,12 +10,20 @@ permissions:
 
 jobs:
   test:
-    name: Test (${{ matrix.rust }})
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.rust }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        rust: [stable, "1.95"]
+        include:
+          - rust: stable
+            os: ubuntu-latest
+          - rust: stable
+            os: windows-latest
+          - rust: stable
+            os: macos-latest
+          - rust: "1.95"
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -27,3 +35,6 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
       - run: cargo test --no-default-features
+      - run: cargo doc --workspace --all-features --no-deps --lib
+        env:
+          RUSTDOCFLAGS: -D warnings
