@@ -110,11 +110,7 @@ fn inherited_flags_are_included_in_subcommand_usage() {
                 .short('v')
                 .help("Verbose output"),
         )
-        .subcommand(
-            Command::new("serve")
-                .disable_help_flag()
-                .action(|_| Ok(())),
-        );
+        .subcommand(Command::new("serve").disable_help_flag().action(|_| Ok(())));
 
     let mut output = Vec::new();
     command
