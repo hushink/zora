@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - TBD
+
+### Added
+
+- Runtime command tree with consuming builders and `&mut` registration.
+- GNU/POSIX flag parsing, short clusters, `--` terminator, interspersed
+  positionals, and persistent flag inheritance.
+- Declarative positional arguments with arity ranges and argument validators
+  (`exact`, `min`, `max`, `range`, `only_valid`, `match_all`, `arbitrary`).
+- Typed `ValueParser` support: booleans, strings, OS strings, paths, integers,
+  floats, counts, multi-values, delimiters, possible values, and custom
+  `FromStr` parsers.
+- `get_one`, `get_many`, `try_get_one`, `try_get_many`, `get_flag`,
+  `get_positional`, `get_count`, and `value_source`.
+- Lifecycle hooks: `persistent_pre_run`, `pre_run`, `post_run`,
+  `persistent_post_run` with short-circuiting errors.
+- Help rendering with groups, aliases, examples, long descriptions,
+  required/default/possible-value annotations, sorting toggles, colors,
+  Unicode-width alignment, and terminal-width wrapping.
+- Built-in help, completion, and version flags/subcommands with opt-out
+  switches.
+- Shell completion scripts for bash, zsh, fish, and PowerShell plus the
+  hidden `__complete` protocol and dynamic completion callbacks.
+- Did-you-mean suggestions (configurable/disableable), `SuggestFor`,
+  deprecated commands/flags, hidden commands, aliases, and prefix matching.
+- Flag constraints: `required`, `required_together`, `one_required`, and
+  `mutually_exclusive`.
+- Errors with `error:`/`tip:`/`Usage:`/`caused by:` formatting and
+  `ExitCode` mapping (`0` success, `2` usage, `1` runtime by default).
+- `async` feature with async actions/hooks and `run_async`, with no runtime
+  dependency.
+- `no-default-features` builds a dependency-free core.
+
+[Unreleased]: https://gitee.com/hushink/zora/compare/v0.1.0...HEAD
+[0.1.0]: https://gitee.com/hushink/zora/releases/tag/v0.1.0
