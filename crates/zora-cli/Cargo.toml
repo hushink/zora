@@ -1,0 +1,21 @@
+[package]
+name = "zora-cli"
+description = "Project scaffolding for zora command-line applications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["cli", "scaffold", "cobra", "zora"]
+categories = ["command-line-interface", "command-line-utilities"]
+
+[[bin]]
+name = "zora"
+path = "src/main.rs"
+
+[dependencies]
+zora = { path = "../zora", version = "0.1.0" }
+
+[dev-dependencies]
+tempfile = "3"

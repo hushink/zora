@@ -390,6 +390,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zora-cli"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "zora",
+]
+
+[[package]]
 name = "zora-derive"
 version = "0.1.0"
 dependencies = [
