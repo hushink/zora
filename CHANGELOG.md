@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `zora-cli`: binary-level integration coverage for help, version, scaffolding,
   and error exits.
 - Core introspection accessors for command, flag, and positional metadata.
+- `Command::usage_for_path` returns the full usage line for a command path.
+- `zora-doc`: generated subcommand pages show full invocation paths in usage
+  lines and man synopses.
 - `Flag::hidden` (and `#[zora(hidden)]` in derives) keeps a flag out of help,
   completion, and generated documentation while still accepting it on input.
 - `Flag::value_name` (and `#[zora(value_name = "FILE")]`) customizes the value

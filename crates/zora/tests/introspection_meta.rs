@@ -62,6 +62,24 @@ fn exposes_required_and_deprecated_flag_metadata() {
 }
 
 #[test]
+fn exposes_usage_for_command_paths() {
+    let command = Command::new("app").subcommand(
+        Command::new("serve")
+            .flag(Flag::new("port", ValueParser::u32()))
+            .action(|_| Ok(())),
+    );
+
+    assert_eq!(
+        command.usage_for_path(&["app".to_owned(), "serve".to_owned()]),
+        Some("app serve [flags]".to_owned())
+    );
+    assert_eq!(
+        command.usage_for_path(&["app".to_owned(), "missing".to_owned()]),
+        None
+    );
+}
+
+#[test]
 fn exposes_flag_value_names() {
     let flag = Flag::new("config", ValueParser::string()).value_name("FILE");
     assert_eq!(flag.value_name_text(), Some("FILE"));

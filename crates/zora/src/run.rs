@@ -131,7 +131,7 @@ pub(crate) fn report_error(command: &Command, error: Error, err: &mut dyn Write)
         let usage_line = match &error {
             Error::Usage(usage) => usage
                 .path()
-                .and_then(|path| command.usage_line_for_path(path)),
+                .and_then(|path| command.usage_for_path_line(path)),
             _ => None,
         }
         .unwrap_or_else(|| command.usage_line());

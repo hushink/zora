@@ -130,6 +130,39 @@ fn writes_nested_markdown_tree_without_name_collisions() {
 }
 
 #[test]
+fn writes_subcommand_pages_with_full_usage_paths() {
+    let directory = tempdir().unwrap();
+    write_markdown_tree(&demo(), directory.path()).unwrap();
+
+    let serve = std::fs::read_to_string(directory.path().join("serve.md")).unwrap();
+    assert!(serve.contains("app serve [flags]"), "{serve}");
+}
+
+#[test]
+fn writes_subcommand_man_pages_with_full_usage_paths() {
+    let directory = tempdir().unwrap();
+    write_man_tree(&demo(), directory.path()).unwrap();
+
+    let serve = std::fs::read_to_string(directory.path().join("serve.1")).unwrap();
+    assert!(serve.contains(".B app"), "{serve}");
+    assert!(serve.contains("serve [flags]"), "{serve}");
+}
+
+#[test]
+fn writes_nested_pages_with_full_usage_paths() {
+    let directory = tempdir().unwrap();
+    write_markdown_tree_nested(&colliding_demo(), directory.path()).unwrap();
+    write_man_tree_nested(&colliding_demo(), directory.path()).unwrap();
+
+    let add = std::fs::read_to_string(directory.path().join("remote/add.md")).unwrap();
+    assert!(add.contains("app remote add [flags]"), "{add}");
+
+    let add_man = std::fs::read_to_string(directory.path().join("remote/add.1")).unwrap();
+    assert!(add_man.contains(".B app"), "{add_man}");
+    assert!(add_man.contains("remote add [flags]"), "{add_man}");
+}
+
+#[test]
 fn writes_nested_man_tree_without_name_collisions() {
     let directory = tempdir().unwrap();
     let written = write_man_tree_nested(&colliding_demo(), directory.path()).unwrap();

@@ -17,10 +17,15 @@ pub fn render_markdown(command: &Command) -> String {
 /// Renders Markdown documentation for a command, listing persistent flags
 /// inherited from ancestor commands under a `Global Flags` section.
 pub fn render_markdown_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
-    render_markdown_with_links(command, inherited, "")
+    render_markdown_with_links(command, inherited, "", &command.usage())
 }
 
-fn render_markdown_with_links(command: &Command, inherited: &[&Flag], link_base: &str) -> String {
+fn render_markdown_with_links(
+    command: &Command,
+    inherited: &[&Flag],
+    link_base: &str,
+    usage: &str,
+) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "# {}", command.name());
     let _ = writeln!(out);
@@ -41,7 +46,7 @@ fn render_markdown_with_links(command: &Command, inherited: &[&Flag], link_base:
     let _ = writeln!(out, "## Usage");
     let _ = writeln!(out);
     let _ = writeln!(out, "```text");
-    let _ = writeln!(out, "{}", command.usage());
+    let _ = writeln!(out, "{usage}");
     let _ = writeln!(out, "```");
     let _ = writeln!(out);
 
@@ -157,6 +162,10 @@ pub fn render_man(command: &Command) -> String {
 /// Renders a man page for a command, listing persistent flags inherited from
 /// ancestor commands under a `GLOBAL OPTIONS` section.
 pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
+    render_man_inner(command, inherited, &command.usage())
+}
+
+fn render_man_inner(command: &Command, inherited: &[&Flag], usage: &str) -> String {
     let mut out = String::new();
     let _ = writeln!(out, ".TH {} 1", command.name().to_uppercase());
     let _ = writeln!(out, ".SH NAME");
@@ -168,12 +177,8 @@ pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> Stri
     );
 
     let _ = writeln!(out, ".SH SYNOPSIS");
-    let _ = writeln!(out, ".B {}", roff_escape(command.name()));
-    let usage = command.usage();
-    let rest = usage
-        .strip_prefix(command.name())
-        .unwrap_or(&usage)
-        .trim_start();
+    let (program, rest) = usage.split_once(' ').unwrap_or((usage, ""));
+    let _ = writeln!(out, ".B {}", roff_escape(program));
     if !rest.is_empty() {
         let _ = writeln!(out, "{}", roff_escape(rest));
     }
@@ -253,7 +258,15 @@ pub fn write_markdown_tree(
     fs::create_dir_all(directory)?;
 
     let mut written = Vec::new();
-    write_markdown_recursive(command, directory, &[], &mut written)?;
+    let command_path = vec![command.name().to_owned()];
+    write_markdown_recursive(
+        command,
+        command,
+        directory,
+        &command_path,
+        &[],
+        &mut written,
+    )?;
     Ok(written)
 }
 
@@ -271,7 +284,17 @@ pub fn write_markdown_tree_nested(
     fs::create_dir_all(directory)?;
 
     let mut written = Vec::new();
-    write_markdown_nested(command, directory, "", true, &[], &mut written)?;
+    let command_path = vec![command.name().to_owned()];
+    write_markdown_nested(
+        command,
+        command,
+        directory,
+        &command_path,
+        "",
+        true,
+        &[],
+        &mut written,
+    )?;
     Ok(written)
 }
 
@@ -288,7 +311,15 @@ pub fn write_man_tree(
     fs::create_dir_all(directory)?;
 
     let mut written = Vec::new();
-    write_man_recursive(command, directory, &[], &mut written)?;
+    let command_path = vec![command.name().to_owned()];
+    write_man_recursive(
+        command,
+        command,
+        directory,
+        &command_path,
+        &[],
+        &mut written,
+    )?;
     Ok(written)
 }
 
@@ -306,54 +337,100 @@ pub fn write_man_tree_nested(
     fs::create_dir_all(directory)?;
 
     let mut written = Vec::new();
-    write_man_nested(command, directory, true, &[], &mut written)?;
+    let command_path = vec![command.name().to_owned()];
+    write_man_nested(
+        command,
+        command,
+        directory,
+        &command_path,
+        true,
+        &[],
+        &mut written,
+    )?;
     Ok(written)
 }
 
 fn write_markdown_recursive(
+    root: &Command,
     command: &Command,
     directory: &Path,
+    command_path: &[String],
     inherited: &[&Flag],
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
     let path = directory.join(format!("{}.md", command.name()));
-    fs::write(&path, render_markdown_with_inherited(command, inherited))?;
+    fs::write(
+        &path,
+        render_markdown_with_links(command, inherited, "", &usage),
+    )?;
     written.push(path);
 
     let mut child_inherited: Vec<&Flag> = inherited.to_vec();
     child_inherited.extend(command.persistent_flags());
     for subcommand in visible_subcommands(command) {
-        write_markdown_recursive(subcommand, directory, &child_inherited, written)?;
+        let mut child_path = command_path.to_vec();
+        child_path.push(subcommand.name().to_owned());
+        write_markdown_recursive(
+            root,
+            subcommand,
+            directory,
+            &child_path,
+            &child_inherited,
+            written,
+        )?;
     }
     Ok(())
 }
 
 fn write_man_recursive(
+    root: &Command,
     command: &Command,
     directory: &Path,
+    command_path: &[String],
     inherited: &[&Flag],
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
     let path = directory.join(format!("{}.1", command.name()));
-    fs::write(&path, render_man_with_inherited(command, inherited))?;
+    fs::write(&path, render_man_inner(command, inherited, &usage))?;
     written.push(path);
 
     let mut child_inherited: Vec<&Flag> = inherited.to_vec();
     child_inherited.extend(command.persistent_flags());
     for subcommand in visible_subcommands(command) {
-        write_man_recursive(subcommand, directory, &child_inherited, written)?;
+        let mut child_path = command_path.to_vec();
+        child_path.push(subcommand.name().to_owned());
+        write_man_recursive(
+            root,
+            subcommand,
+            directory,
+            &child_path,
+            &child_inherited,
+            written,
+        )?;
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_markdown_nested(
+    root: &Command,
     command: &Command,
     file_directory: &Path,
+    command_path: &[String],
     url_prefix: &str,
     is_root: bool,
     inherited: &[&Flag],
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
     let link_base = if is_root {
         String::new()
     } else {
@@ -362,7 +439,7 @@ fn write_markdown_nested(
     let path = file_directory.join(format!("{}.md", command.name()));
     fs::write(
         &path,
-        render_markdown_with_links(command, inherited, &link_base),
+        render_markdown_with_links(command, inherited, &link_base, &usage),
     )?;
     written.push(path);
 
@@ -378,9 +455,13 @@ fn write_markdown_nested(
         fs::create_dir_all(&child_directory)?;
     }
     for child in children {
+        let mut child_path = command_path.to_vec();
+        child_path.push(child.name().to_owned());
         write_markdown_nested(
+            root,
             child,
             &child_directory,
+            &child_path,
             &link_base,
             false,
             &child_inherited,
@@ -391,14 +472,19 @@ fn write_markdown_nested(
 }
 
 fn write_man_nested(
+    root: &Command,
     command: &Command,
     file_directory: &Path,
+    command_path: &[String],
     is_root: bool,
     inherited: &[&Flag],
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
     let path = file_directory.join(format!("{}.1", command.name()));
-    fs::write(&path, render_man_with_inherited(command, inherited))?;
+    fs::write(&path, render_man_inner(command, inherited, &usage))?;
     written.push(path);
 
     let child_directory = if is_root {
@@ -413,7 +499,17 @@ fn write_man_nested(
         fs::create_dir_all(&child_directory)?;
     }
     for child in children {
-        write_man_nested(child, &child_directory, false, &child_inherited, written)?;
+        let mut child_path = command_path.to_vec();
+        child_path.push(child.name().to_owned());
+        write_man_nested(
+            root,
+            child,
+            &child_directory,
+            &child_path,
+            false,
+            &child_inherited,
+            written,
+        )?;
     }
     Ok(())
 }

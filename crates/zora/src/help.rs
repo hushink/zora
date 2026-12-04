@@ -512,7 +512,9 @@ impl Command {
         writeln!(writer, "{} {version}", segments.join(" "))
     }
 
-    pub(crate) fn usage_line_for_path(&self, path: &[String]) -> Option<String> {
+    /// Returns the usage line for the command at `path`, including its
+    /// ancestors and inherited persistent flags.
+    pub fn usage_for_path(&self, path: &[String]) -> Option<String> {
         let commands = self.command_path(path)?;
         let target = commands.last()?;
 
@@ -538,12 +540,17 @@ impl Command {
         }
         let prefix = segments.join(" ");
 
-        let mut line = format!("Usage: {prefix}");
+        let mut line = prefix;
         if !parts.is_empty() {
             line.push(' ');
             line.push_str(&parts.join(" "));
         }
         Some(line)
+    }
+
+    pub(crate) fn usage_for_path_line(&self, path: &[String]) -> Option<String> {
+        self.usage_for_path(path)
+            .map(|line| format!("Usage: {line}"))
     }
 
     pub(crate) fn usage_line(&self) -> String {
