@@ -16,6 +16,30 @@ fn expect_run(parsed: Parsed) -> Invocation {
 }
 
 #[test]
+fn records_args_len_at_dash() {
+    let command = runnable("app")
+        .flag(bool_flag("verbose"))
+        .positional(Positional::new("files").num_args(0..));
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "one", "--verbose", "two", "--", "--three"])
+            .unwrap(),
+    );
+
+    assert_eq!(invocation.matches().args_len_at_dash(), Some(2));
+}
+
+#[test]
+fn args_len_at_dash_is_none_without_terminator() {
+    let command = runnable("app").positional(Positional::new("files").num_args(0..));
+
+    let invocation = expect_run(command.try_parse_from(["app", "one"]).unwrap());
+
+    assert_eq!(invocation.matches().args_len_at_dash(), None);
+}
+
+#[test]
 fn parses_long_boolean_flag() {
     let command = runnable("app").flag(bool_flag("verbose"));
 

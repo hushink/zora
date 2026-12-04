@@ -63,6 +63,7 @@ impl Command {
         let mut positional_tokens: Vec<OsString> = Vec::new();
         let mut warnings: Vec<String> = Vec::new();
         let mut after_terminator = false;
+        let mut args_len_at_dash: Option<usize> = None;
 
         while let Some(token) = argv.next() {
             if after_terminator {
@@ -76,6 +77,7 @@ impl Command {
             };
 
             if text == "--" {
+                args_len_at_dash.get_or_insert(positional_tokens.len());
                 after_terminator = true;
             } else if let Some(long) = text.strip_prefix("--") {
                 let (name, inline_value) = match long.split_once('=') {
@@ -365,6 +367,7 @@ impl Command {
         let matches = Matches {
             flags: flag_values,
             positionals,
+            args_len_at_dash,
         };
         if !current.is_runnable() {
             return Ok(Parsed::Help { path });

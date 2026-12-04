@@ -50,6 +50,7 @@ impl std::error::Error for TypeMismatch {}
 pub struct Matches {
     pub(crate) flags: HashMap<String, Vec<ParsedValue>>,
     pub(crate) positionals: HashMap<String, Vec<OsString>>,
+    pub(crate) args_len_at_dash: Option<usize>,
 }
 
 impl Matches {
@@ -135,6 +136,13 @@ impl Matches {
             .get(name)
             .and_then(|values| values.first())
             .map(OsString::as_os_str)
+    }
+
+    /// Returns the number of positional arguments before a `--` terminator.
+    ///
+    /// Returns `None` when `--` was not present.
+    pub fn args_len_at_dash(&self) -> Option<usize> {
+        self.args_len_at_dash
     }
 }
 

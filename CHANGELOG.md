@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   floats, counts, multi-values, delimiters, possible values, and custom
   `FromStr` parsers.
 - `get_one`, `get_many`, `try_get_one`, `try_get_many`, `get_flag`,
-  `get_positional`, `get_count`, and `value_source`.
+  `get_positional`, `get_count`, `args_len_at_dash`, and `value_source`.
 - Lifecycle hooks: `persistent_pre_run`, `pre_run`, `post_run`,
   `persistent_post_run` with short-circuiting errors.
 - Help rendering with groups, aliases, examples, long descriptions,
