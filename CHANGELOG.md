@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generation.
 - `zora-doc`: subcommand pages render inherited persistent flags under
   `Global Flags` / `GLOBAL OPTIONS`, including flags from all ancestors.
+- `zora-doc`: `write_markdown_tree_nested` and `write_man_tree_nested` write
+  deeper descendants into parent-named directories, so same-named commands
+  under different parents no longer overwrite each other.
 - `zora-cli`: a `zora` binary with `new` scaffolding, embedded derive/builder
   templates, and optional git initialization.
 - Core introspection accessors for command, flag, and positional metadata.

@@ -186,6 +186,14 @@ zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
 ```
 
+Use the nested writers when same-named commands exist under different parents;
+deeper descendants are then placed in parent-named directories.
+
+```rust
+zora_doc::write_markdown_tree_nested(&App::command(), "target/docs")?;
+zora_doc::write_man_tree_nested(&App::command(), "target/man")?;
+```
+
 ## Feature flags
 
 | Feature | Default | Purpose |
@@ -220,8 +228,7 @@ completion, hooks, async execution, and configuration. `zora-doc` generates
 Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
-Planned next steps: async action support for derives, nested documentation
-layouts that avoid same-name subcommand collisions, and richer completion
+Planned next steps: async action support for derives and richer completion
 context.
 
 ## License

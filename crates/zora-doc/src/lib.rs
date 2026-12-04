@@ -17,6 +17,10 @@ pub fn render_markdown(command: &Command) -> String {
 /// Renders Markdown documentation for a command, listing persistent flags
 /// inherited from ancestor commands under a `Global Flags` section.
 pub fn render_markdown_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
+    render_markdown_with_links(command, inherited, "")
+}
+
+fn render_markdown_with_links(command: &Command, inherited: &[&Flag], link_base: &str) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "# {}", command.name());
     let _ = writeln!(out);
@@ -64,14 +68,14 @@ pub fn render_markdown_with_inherited(command: &Command, inherited: &[&Flag]) ->
             if about.is_empty() {
                 let _ = writeln!(
                     out,
-                    "- [`{}`]({}.md){deprecated}",
+                    "- [`{}`]({link_base}{}.md){deprecated}",
                     subcommand.name(),
                     subcommand.name()
                 );
             } else {
                 let _ = writeln!(
                     out,
-                    "- [`{}`]({}.md) — {about}{deprecated}",
+                    "- [`{}`]({link_base}{}.md) — {about}{deprecated}",
                     subcommand.name(),
                     subcommand.name()
                 );
@@ -237,6 +241,10 @@ pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> Stri
 }
 
 /// Writes Markdown files for a command and its visible subcommands.
+///
+/// Direct subcommands are written alongside the root page. Use
+/// [`write_markdown_tree_nested`] when the tree contains same-named commands
+/// under different parents.
 pub fn write_markdown_tree(
     command: &Command,
     directory: impl AsRef<Path>,
@@ -249,7 +257,29 @@ pub fn write_markdown_tree(
     Ok(written)
 }
 
+/// Writes Markdown files using a hierarchical layout.
+///
+/// The root page and its direct subcommands are written to `directory`.
+/// Deeper descendants are written into a directory named after their parent,
+/// so same-named commands under different parents do not overwrite each
+/// other.
+pub fn write_markdown_tree_nested(
+    command: &Command,
+    directory: impl AsRef<Path>,
+) -> std::io::Result<Vec<PathBuf>> {
+    let directory = directory.as_ref();
+    fs::create_dir_all(directory)?;
+
+    let mut written = Vec::new();
+    write_markdown_nested(command, directory, "", true, &[], &mut written)?;
+    Ok(written)
+}
+
 /// Writes man pages for a command and its visible subcommands.
+///
+/// Direct subcommands are written alongside the root page. Use
+/// [`write_man_tree_nested`] when the tree contains same-named commands under
+/// different parents.
 pub fn write_man_tree(
     command: &Command,
     directory: impl AsRef<Path>,
@@ -259,6 +289,24 @@ pub fn write_man_tree(
 
     let mut written = Vec::new();
     write_man_recursive(command, directory, &[], &mut written)?;
+    Ok(written)
+}
+
+/// Writes man pages using a hierarchical layout.
+///
+/// The root page and its direct subcommands are written to `directory`.
+/// Deeper descendants are written into a directory named after their parent,
+/// so same-named commands under different parents do not overwrite each
+/// other.
+pub fn write_man_tree_nested(
+    command: &Command,
+    directory: impl AsRef<Path>,
+) -> std::io::Result<Vec<PathBuf>> {
+    let directory = directory.as_ref();
+    fs::create_dir_all(directory)?;
+
+    let mut written = Vec::new();
+    write_man_nested(command, directory, true, &[], &mut written)?;
     Ok(written)
 }
 
@@ -294,6 +342,78 @@ fn write_man_recursive(
     child_inherited.extend(command.persistent_flags());
     for subcommand in visible_subcommands(command) {
         write_man_recursive(subcommand, directory, &child_inherited, written)?;
+    }
+    Ok(())
+}
+
+fn write_markdown_nested(
+    command: &Command,
+    file_directory: &Path,
+    url_prefix: &str,
+    is_root: bool,
+    inherited: &[&Flag],
+    written: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let link_base = if is_root {
+        String::new()
+    } else {
+        format!("{url_prefix}{}/", command.name())
+    };
+    let path = file_directory.join(format!("{}.md", command.name()));
+    fs::write(
+        &path,
+        render_markdown_with_links(command, inherited, &link_base),
+    )?;
+    written.push(path);
+
+    let child_directory = if is_root {
+        file_directory.to_path_buf()
+    } else {
+        file_directory.join(command.name())
+    };
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
+    let children: Vec<&Command> = visible_subcommands(command).collect();
+    if !children.is_empty() {
+        fs::create_dir_all(&child_directory)?;
+    }
+    for child in children {
+        write_markdown_nested(
+            child,
+            &child_directory,
+            &link_base,
+            false,
+            &child_inherited,
+            written,
+        )?;
+    }
+    Ok(())
+}
+
+fn write_man_nested(
+    command: &Command,
+    file_directory: &Path,
+    is_root: bool,
+    inherited: &[&Flag],
+    written: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let path = file_directory.join(format!("{}.1", command.name()));
+    fs::write(&path, render_man_with_inherited(command, inherited))?;
+    written.push(path);
+
+    let child_directory = if is_root {
+        file_directory.to_path_buf()
+    } else {
+        file_directory.join(command.name())
+    };
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
+    let children: Vec<&Command> = visible_subcommands(command).collect();
+    if !children.is_empty() {
+        fs::create_dir_all(&child_directory)?;
+    }
+    for child in children {
+        write_man_nested(child, &child_directory, false, &child_inherited, written)?;
     }
     Ok(())
 }

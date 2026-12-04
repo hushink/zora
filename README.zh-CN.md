@@ -174,6 +174,14 @@ zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
 ```
 
+当不同父命令下存在同名子命令时，使用嵌套写入接口：更深层命令会写入以父命令
+命名的目录，避免互相覆盖。
+
+```rust
+zora_doc::write_markdown_tree_nested(&App::command(), "target/docs")?;
+zora_doc::write_man_tree_nested(&App::command(), "target/man")?;
+```
+
 ## Feature
 
 | Feature | 默认 | 作用 |
@@ -207,8 +215,7 @@ Command::new("app")
 `zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
-后续工作：derive 的 async action 支持、避免同名子命令冲突的嵌套文档布局，以及
-更丰富的补全上下文。
+后续工作：derive 的 async action 支持，以及更丰富的补全上下文。
 
 ## 许可证
 

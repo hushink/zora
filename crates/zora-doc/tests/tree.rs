@@ -1,6 +1,8 @@
 use tempfile::tempdir;
 use zora::{Command, Flag, ValueParser};
-use zora_doc::{write_man_tree, write_markdown_tree};
+use zora_doc::{
+    write_man_tree, write_man_tree_nested, write_markdown_tree, write_markdown_tree_nested,
+};
 
 fn demo() -> Command {
     Command::new("app")
@@ -81,4 +83,62 @@ fn writes_inherited_persistent_flags_to_subcommand_pages() {
     assert!(add.contains("## Global Flags"), "{add}");
     assert!(add.contains("--verbose"), "{add}");
     assert!(add.contains("--dry-run"), "{add}");
+}
+
+fn colliding_demo() -> Command {
+    Command::new("app")
+        .persistent_flag(
+            Flag::new("verbose", ValueParser::bool())
+                .short('v')
+                .help("Verbose output"),
+        )
+        .subcommand(
+            Command::new("remote")
+                .subcommand(Command::new("add").action(|_| Ok(())))
+                .action(|_| Ok(())),
+        )
+        .subcommand(
+            Command::new("branch")
+                .subcommand(Command::new("add").action(|_| Ok(())))
+                .action(|_| Ok(())),
+        )
+        .action(|_| Ok(()))
+}
+
+#[test]
+fn writes_nested_markdown_tree_without_name_collisions() {
+    let directory = tempdir().unwrap();
+    let written = write_markdown_tree_nested(&colliding_demo(), directory.path()).unwrap();
+
+    assert_eq!(written.len(), 5);
+    assert!(directory.path().join("app.md").exists());
+    assert!(directory.path().join("remote.md").exists());
+    assert!(directory.path().join("branch.md").exists());
+    assert!(directory.path().join("remote/add.md").exists());
+    assert!(directory.path().join("branch/add.md").exists());
+    assert!(!directory.path().join("add.md").exists());
+
+    let remote = std::fs::read_to_string(directory.path().join("remote.md")).unwrap();
+    assert!(remote.contains("(remote/add.md)"), "{remote}");
+
+    let branch = std::fs::read_to_string(directory.path().join("branch.md")).unwrap();
+    assert!(branch.contains("(branch/add.md)"), "{branch}");
+
+    let add = std::fs::read_to_string(directory.path().join("remote/add.md")).unwrap();
+    assert!(add.contains("## Global Flags"), "{add}");
+    assert!(add.contains("--verbose"), "{add}");
+}
+
+#[test]
+fn writes_nested_man_tree_without_name_collisions() {
+    let directory = tempdir().unwrap();
+    let written = write_man_tree_nested(&colliding_demo(), directory.path()).unwrap();
+
+    assert_eq!(written.len(), 5);
+    assert!(directory.path().join("app.1").exists());
+    assert!(directory.path().join("remote.1").exists());
+    assert!(directory.path().join("branch.1").exists());
+    assert!(directory.path().join("remote/add.1").exists());
+    assert!(directory.path().join("branch/add.1").exists());
+    assert!(!directory.path().join("add.1").exists());
 }
