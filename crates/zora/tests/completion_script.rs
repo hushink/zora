@@ -1,0 +1,133 @@
+use zora::{Command, Parsed, Shell};
+
+#[test]
+fn renders_completion_scripts_for_all_shells() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
+        let mut output = Vec::new();
+        command
+            .render_completion_script_to(shell, false, &mut output)
+            .unwrap();
+        let script = String::from_utf8(output).unwrap();
+
+        assert!(script.contains("__complete"), "{shell:?}: {script}");
+        assert!(script.contains("app"), "{shell:?}: {script}");
+    }
+}
+
+#[test]
+fn parses_completion_subcommand_shell() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    match command
+        .try_parse_from(["app", "completion", "bash"])
+        .unwrap()
+    {
+        Parsed::CompletionScript {
+            shell,
+            no_descriptions,
+        } => {
+            assert_eq!(shell, Shell::Bash);
+            assert!(!no_descriptions);
+        }
+        other => panic!("expected completion script, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_no_descriptions_flag() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    match command
+        .try_parse_from(["app", "completion", "zsh", "--no-descriptions"])
+        .unwrap()
+    {
+        Parsed::CompletionScript {
+            shell,
+            no_descriptions,
+        } => {
+            assert_eq!(shell, Shell::Zsh);
+            assert!(no_descriptions);
+        }
+        other => panic!("expected completion script, got {other:?}"),
+    }
+}
+
+#[test]
+fn completion_subcommand_requires_a_shell() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    let error = command.try_parse_from(["app", "completion"]).unwrap_err();
+
+    assert!(
+        error.to_string().contains("requires a shell name"),
+        "{error}"
+    );
+}
+
+#[test]
+fn completion_subcommand_rejects_unknown_shell() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    let error = command
+        .try_parse_from(["app", "completion", "tcsh"])
+        .unwrap_err();
+
+    assert!(
+        error.to_string().contains("unsupported shell 'tcsh'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn run_with_io_writes_completion_script() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = command.run_with_io(["app", "completion", "bash"], &mut out, &mut err);
+
+    assert_eq!(code, zora::ExitCode::SUCCESS);
+    assert!(String::from_utf8(out).unwrap().contains("__complete"));
+    assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+}
+
+#[test]
+fn completion_help_is_available() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    match command
+        .try_parse_from(["app", "completion", "--help"])
+        .unwrap()
+    {
+        Parsed::CompletionHelp => {}
+        other => panic!("expected completion help, got {other:?}"),
+    }
+
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = command.run_with_io(["app", "completion", "--help"], &mut out, &mut err);
+
+    assert_eq!(code, zora::ExitCode::SUCCESS);
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .contains("completion <shell>"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn user_defined_completion_command_wins() {
+    let command = Command::new("app").subcommand(
+        Command::new("completion")
+            .about("Custom completion command")
+            .action(|_| Ok(())),
+    );
+
+    match command.try_parse_from(["app", "completion"]).unwrap() {
+        Parsed::Run(invocation) => assert_eq!(invocation.path(), ["app", "completion"]),
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}

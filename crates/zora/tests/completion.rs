@@ -1,0 +1,167 @@
+use std::ffi::OsString;
+
+use zora::{
+    Candidate, Command, CompletionResult, Directive, Flag, Parsed, Positional, ValueParser,
+};
+
+fn complete(command: &Command, tokens: &[&str]) -> CompletionResult {
+    command.complete_from(tokens.iter().map(|token| OsString::from(*token)))
+}
+
+fn values(result: &CompletionResult) -> Vec<&str> {
+    result.candidates().iter().map(Candidate::value).collect()
+}
+
+#[test]
+fn completes_subcommand_names() {
+    let command = Command::new("app")
+        .subcommand(Command::new("serve").about("Start").action(|_| Ok(())))
+        .subcommand(Command::new("status").about("Status").action(|_| Ok(())));
+
+    let result = complete(&command, &[""]);
+
+    assert_eq!(values(&result), ["serve", "status"]);
+    assert_eq!(result.directive(), &Directive::Default);
+}
+
+#[test]
+fn filters_candidates_by_partial_token() {
+    let command = Command::new("app")
+        .subcommand(Command::new("serve").action(|_| Ok(())))
+        .subcommand(Command::new("status").action(|_| Ok(())));
+
+    let result = complete(&command, &["sta"]);
+
+    assert_eq!(values(&result), ["status"]);
+}
+
+#[test]
+fn completes_long_flags() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("verbose", ValueParser::bool())
+                .short('v')
+                .help("Verbose output"),
+        )
+        .action(|_| Ok(()));
+
+    let result = complete(&command, &["--ver"]);
+
+    assert_eq!(values(&result), ["--verbose"]);
+    assert_eq!(result.candidates()[0].description(), Some("Verbose output"));
+}
+
+#[test]
+fn completes_short_flags() {
+    let command = Command::new("app")
+        .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+        .action(|_| Ok(()));
+
+    let result = complete(&command, &["-"]);
+
+    assert_eq!(values(&result), ["-v"]);
+}
+
+#[test]
+fn does_not_complete_hidden_or_deprecated_commands() {
+    let command = Command::new("app")
+        .subcommand(Command::new("secret").hidden().action(|_| Ok(())))
+        .subcommand(
+            Command::new("old")
+                .deprecated("use serve")
+                .action(|_| Ok(())),
+        )
+        .subcommand(Command::new("serve").action(|_| Ok(())));
+
+    let result = complete(&command, &[""]);
+
+    assert_eq!(values(&result), ["serve"]);
+}
+
+#[test]
+fn completes_nested_subcommands() {
+    let command = Command::new("app").subcommand(
+        Command::new("serve")
+            .subcommand(Command::new("start").action(|_| Ok(())))
+            .action(|_| Ok(())),
+    );
+
+    let result = complete(&command, &["serve", "sta"]);
+
+    assert_eq!(values(&result), ["start"]);
+}
+
+#[test]
+fn skips_flag_values_when_resolving_command() {
+    let command = Command::new("app")
+        .flag(Flag::new("name", ValueParser::string()))
+        .subcommand(Command::new("serve").action(|_| Ok(())));
+
+    let result = complete(&command, &["--name", "x", "se"]);
+
+    assert_eq!(values(&result), ["serve"]);
+}
+
+#[test]
+fn completes_positional_possible_values() {
+    let command = Command::new("app")
+        .positional(Positional::new("format").possible_values(["json", "yaml"]))
+        .action(|_| Ok(()));
+
+    let result = complete(&command, &["j"]);
+
+    assert_eq!(values(&result), ["json"]);
+}
+
+#[test]
+fn renders_protocol_lines() {
+    let result = CompletionResult::new(
+        vec![
+            Candidate::with_description("serve", "Start the server"),
+            Candidate::new("status"),
+        ],
+        Directive::NoFileComp,
+    );
+
+    let mut output = Vec::new();
+    result.render_to(&mut output).unwrap();
+
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        "serve\tStart the server\nstatus\n:nofilecomp\n"
+    );
+}
+
+#[test]
+fn double_underscore_complete_is_handled_by_parser() {
+    let command = Command::new("app").subcommand(
+        Command::new("serve")
+            .about("Start the server")
+            .action(|_| Ok(())),
+    );
+
+    match command.try_parse_from(["app", "__complete", "se"]).unwrap() {
+        Parsed::Complete(result) => assert_eq!(values(&result), ["serve"]),
+        other => panic!("expected completion, got {other:?}"),
+    }
+}
+
+#[test]
+fn run_with_io_writes_completion_protocol() {
+    let command = Command::new("app").subcommand(
+        Command::new("serve")
+            .about("Start the server")
+            .action(|_| Ok(())),
+    );
+
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = command.run_with_io(["app", "__complete", "se"], &mut out, &mut err);
+
+    assert_eq!(code, zora::ExitCode::SUCCESS);
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "serve\tStart the server\n:default\n"
+    );
+    assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+}

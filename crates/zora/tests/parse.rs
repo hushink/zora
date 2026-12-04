@@ -1,0 +1,217 @@
+use zora::{Command, Flag, Invocation, Parsed, Positional, ValueParser};
+
+fn bool_flag(name: &str) -> Flag {
+    Flag::new(name, ValueParser::bool())
+}
+
+fn runnable(name: &str) -> Command {
+    Command::new(name).action(|_| Ok(()))
+}
+
+fn expect_run(parsed: Parsed) -> Invocation {
+    match parsed {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_long_boolean_flag() {
+    let command = runnable("app").flag(bool_flag("verbose"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "--verbose"]).unwrap());
+
+    assert!(invocation.matches().get_flag("verbose"));
+}
+
+#[test]
+fn parses_short_boolean_flag() {
+    let command = runnable("app").flag(bool_flag("verbose").short('v'));
+
+    let invocation = expect_run(command.try_parse_from(["app", "-v"]).unwrap());
+
+    assert!(invocation.matches().get_flag("verbose"));
+}
+
+#[test]
+fn parses_combined_short_flags() {
+    let command = runnable("app")
+        .flag(bool_flag("all").short('a'))
+        .flag(bool_flag("brief").short('b'))
+        .flag(bool_flag("color").short('c'));
+
+    let invocation = expect_run(command.try_parse_from(["app", "-abc"]).unwrap());
+
+    assert!(invocation.matches().get_flag("all"));
+    assert!(invocation.matches().get_flag("brief"));
+    assert!(invocation.matches().get_flag("color"));
+}
+
+#[test]
+fn boolean_flag_defaults_to_false() {
+    let command = runnable("app").flag(bool_flag("verbose"));
+
+    let invocation = expect_run(command.try_parse_from(["app"]).unwrap());
+
+    assert!(!invocation.matches().get_flag("verbose"));
+}
+
+#[test]
+fn parses_explicit_boolean_value() {
+    let command = runnable("app").flag(bool_flag("verbose"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "--verbose=false"]).unwrap());
+
+    assert!(!invocation.matches().get_flag("verbose"));
+}
+
+#[test]
+fn resolves_subcommand_and_path() {
+    let command = Command::new("app").subcommand(runnable("serve"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "serve"]).unwrap());
+
+    assert_eq!(invocation.path(), ["app", "serve"]);
+}
+
+#[test]
+fn persistent_flag_is_inherited_by_subcommand() {
+    let command = Command::new("app")
+        .persistent_flag(bool_flag("verbose").short('v'))
+        .subcommand(runnable("serve"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "serve", "-v"]).unwrap());
+
+    assert!(invocation.matches().get_flag("verbose"));
+}
+
+#[test]
+fn parent_local_flag_works_before_subcommand_but_not_after() {
+    let command = Command::new("app")
+        .flag(bool_flag("root-only"))
+        .subcommand(runnable("serve"));
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "--root-only", "serve"])
+            .unwrap(),
+    );
+    assert!(invocation.matches().get_flag("root-only"));
+
+    let error = command
+        .try_parse_from(["app", "serve", "--root-only"])
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("unknown flag '--root-only'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn double_dash_terminates_flag_parsing() {
+    let command = runnable("app")
+        .flag(bool_flag("verbose"))
+        .positional(Positional::new("value"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "--", "--verbose"]).unwrap());
+
+    assert!(!invocation.matches().get_flag("verbose"));
+    assert_eq!(
+        invocation.matches().get_positional("value"),
+        Some(std::ffi::OsStr::new("--verbose"))
+    );
+}
+
+#[test]
+fn flags_and_positionals_are_interspersed() {
+    let command = runnable("app")
+        .flag(bool_flag("verbose"))
+        .positional(Positional::new("first"))
+        .positional(Positional::new("second"));
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "one", "--verbose", "two"])
+            .unwrap(),
+    );
+
+    assert!(invocation.matches().get_flag("verbose"));
+    assert_eq!(
+        invocation.matches().get_positional("first"),
+        Some(std::ffi::OsStr::new("one"))
+    );
+    assert_eq!(
+        invocation.matches().get_positional("second"),
+        Some(std::ffi::OsStr::new("two"))
+    );
+}
+
+#[test]
+fn missing_required_positional_is_reported() {
+    let command = runnable("app").positional(Positional::new("file"));
+
+    let error = command.try_parse_from(["app"]).unwrap_err();
+
+    assert!(
+        error.to_string().contains("required argument '<file>'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn extra_positional_is_reported() {
+    let command = runnable("app").positional(Positional::new("file"));
+
+    let error = command.try_parse_from(["app", "a", "b"]).unwrap_err();
+
+    assert!(
+        error.to_string().contains("unexpected argument 'b'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn unknown_flag_is_reported() {
+    let command = runnable("app");
+
+    let error = command.try_parse_from(["app", "--nope"]).unwrap_err();
+
+    assert!(
+        error.to_string().contains("unknown flag '--nope'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn unknown_command_is_reported() {
+    let command = Command::new("app").subcommand(runnable("serve"));
+
+    let error = command.try_parse_from(["app", "nope"]).unwrap_err();
+
+    assert!(
+        error.to_string().contains("unknown command 'nope'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn negative_number_is_treated_as_positional() {
+    let command = runnable("app").positional(Positional::new("number"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "-1"]).unwrap());
+
+    assert_eq!(
+        invocation.matches().get_positional("number"),
+        Some(std::ffi::OsStr::new("-1"))
+    );
+}
+
+#[test]
+fn bare_non_runnable_parent_requests_help() {
+    let command = Command::new("app").subcommand(runnable("serve"));
+
+    match command.try_parse_from(["app"]).unwrap() {
+        Parsed::Help { path } => assert_eq!(path, ["app"]),
+        other => panic!("expected help, got {other:?}"),
+    }
+}
