@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `zora-derive`: `ZoraParser` and `ZoraSubcommand` derive macros, with
+  `trybuild` compile-fail coverage.
+- `zora-doc`: Markdown and man page rendering plus command-tree file
+  generation.
+- Core introspection accessors for command, flag, and positional metadata.
+- `Command::configure_subcommand` for attaching behavior to derived trees.
+
 ## [0.1.0] - TBD
 
 ### Added

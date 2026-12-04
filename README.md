@@ -23,6 +23,8 @@ cobra.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands,
   prefix matching, and command groups.
 - Opt-in `async` handlers with no runtime dependency.
+- Companion crates: `zora-derive` for derives and `zora-doc` for Markdown and
+  man page generation.
 - Core has **zero third-party dependencies** when built with
   `--no-default-features`.
 
@@ -116,6 +118,56 @@ async fn main() -> zora::ExitCode {
 
 zora does not depend on any async runtime; the caller drives the future.
 
+## Derive macros
+
+`zora-derive` provides `ZoraParser` for root structs and `ZoraSubcommand` for
+subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
+positional arguments. Actions are attached after the metadata is built.
+
+```rust
+use zora_derive::{ZoraParser, ZoraSubcommand};
+
+#[derive(ZoraParser)]
+#[zora(name = "app", about = "Demo application")]
+struct App {
+    #[zora(short = 'v', help = "Verbose output")]
+    verbose: bool,
+    #[zora(subcommand)]
+    commands: Commands,
+}
+
+#[derive(ZoraSubcommand)]
+enum Commands {
+    #[zora(about = "Start the server")]
+    Serve {
+        #[zora(short = 'p', help = "Port", default = "8080")]
+        port: u16,
+    },
+}
+
+fn main() -> zora::ExitCode {
+    App::command()
+        .configure_subcommand("serve", |command| {
+            command.action(|ctx| {
+                let port = ctx.matches.get_one::<u16>("port").copied().unwrap_or(8080);
+                println!("serving on port {port}");
+                Ok(())
+            })
+        })
+        .run()
+}
+```
+
+## Documentation generation
+
+`zora-doc` renders Markdown and roff man pages and writes a tree for every
+visible command.
+
+```rust
+zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
+zora_doc::write_man_tree(&App::command(), "target/man")?;
+```
+
 ## Feature flags
 
 | Feature | Default | Purpose |
@@ -145,11 +197,12 @@ Command::new("app")
 
 ## Status
 
-The project is at `0.1.0` and follows TDD. The test suite covers parsing,
-validation, help, completion, hooks, async execution, and configuration.
+The workspace follows TDD. `zora` covers parsing, validation, help,
+completion, hooks, async execution, and configuration. `zora-doc` generates
+Markdown and man pages, and `zora-derive` maps structs and enums onto command
+trees.
 
-Planned next milestones: `zora-doc` (markdown/man generation),
-`zora-derive` (derive macros), and `zora-cli` (project scaffolding).
+Planned next milestone: `zora-cli` (project scaffolding).
 
 ## License
 

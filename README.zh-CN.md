@@ -19,6 +19,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
 - did-you-mean 建议、deprecated 命令与 flag、hidden 命令、前缀匹配、命令分组。
 - 可选 `async` handler，不绑定任何 runtime。
+- 配套 crate：`zora-derive`（derive 宏）与 `zora-doc`（Markdown/man 文档生成）。
 - `--no-default-features` 构建时核心**零第三方依赖**。
 
 ## 快速开始
@@ -108,6 +109,54 @@ async fn main() -> zora::ExitCode {
 }
 ```
 
+## Derive 宏
+
+`zora-derive` 提供 `ZoraParser`（根结构体）与 `ZoraSubcommand`（子命令枚举）。
+字段映射为 flag，`#[zora(positional)]` 标记位置参数；action 在元数据构建后挂载。
+
+```rust
+use zora_derive::{ZoraParser, ZoraSubcommand};
+
+#[derive(ZoraParser)]
+#[zora(name = "app", about = "演示应用")]
+struct App {
+    #[zora(short = 'v', help = "输出详细信息")]
+    verbose: bool,
+    #[zora(subcommand)]
+    commands: Commands,
+}
+
+#[derive(ZoraSubcommand)]
+enum Commands {
+    #[zora(about = "启动服务")]
+    Serve {
+        #[zora(short = 'p', help = "端口", default = "8080")]
+        port: u16,
+    },
+}
+
+fn main() -> zora::ExitCode {
+    App::command()
+        .configure_subcommand("serve", |command| {
+            command.action(|ctx| {
+                let port = ctx.matches.get_one::<u16>("port").copied().unwrap_or(8080);
+                println!("serving on port {port}");
+                Ok(())
+            })
+        })
+        .run()
+}
+```
+
+## 文档生成
+
+`zora-doc` 渲染 Markdown 与 roff man 页面，并为可见命令树逐命令写文件。
+
+```rust
+zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
+zora_doc::write_man_tree(&App::command(), "target/man")?;
+```
+
 ## Feature
 
 | Feature | 默认 | 作用 |
@@ -137,10 +186,10 @@ Command::new("app")
 
 ## 状态
 
-当前为 `0.1.0`，严格 TDD。测试覆盖解析、校验、help、补全、钩子、async 执行与配置。
+工作区严格 TDD。`zora` 覆盖解析、校验、help、补全、钩子、async 执行与配置；
+`zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树。
 
-后续里程碑：`zora-doc`（markdown/man 文档生成）、`zora-derive`（derive 宏）、
-`zora-cli`（项目脚手架）。
+后续里程碑：`zora-cli`（项目脚手架）。
 
 ## 许可证
 
