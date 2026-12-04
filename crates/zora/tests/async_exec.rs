@@ -115,6 +115,22 @@ fn sync_runner_rejects_async_commands() {
 }
 
 #[test]
+fn async_runner_reports_subcommand_version() {
+    let command = Command::new("app")
+        .version("1.0")
+        .subcommand(Command::new("serve").version("2.0").action(|_| Ok(())));
+
+    let outcome = block_on(command.try_run_async_from(["app", "serve", "--version"])).unwrap();
+
+    assert_eq!(
+        outcome,
+        Outcome::VersionForPath {
+            path: vec!["app".to_owned(), "serve".to_owned()],
+        }
+    );
+}
+
+#[test]
 fn async_runner_handles_pure_sync_trees() {
     let ran = Arc::new(Mutex::new(false));
     let flag = Arc::clone(&ran);

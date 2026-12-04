@@ -98,6 +98,7 @@ impl Command {
             }
             Parsed::Help { path } => Ok(Outcome::Help { path }),
             Parsed::Version => Ok(Outcome::Version),
+            Parsed::VersionForPath { path } => Ok(Outcome::VersionForPath { path }),
             Parsed::Complete(result) => Ok(Outcome::Complete(result)),
             Parsed::CompletionScript {
                 shell,
@@ -126,6 +127,11 @@ impl Command {
             Ok(Outcome::Version) => {
                 let mut out = std::io::stdout();
                 let _ = self.render_version_to(&mut out);
+                ExitCode::SUCCESS
+            }
+            Ok(Outcome::VersionForPath { path }) => {
+                let mut out = std::io::stdout();
+                let _ = self.render_version_for_path(&path, &mut out);
                 ExitCode::SUCCESS
             }
             Ok(Outcome::Complete(result)) => {

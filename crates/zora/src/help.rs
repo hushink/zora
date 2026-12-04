@@ -486,6 +486,31 @@ impl Command {
         Ok(())
     }
 
+    /// Renders the version line for the command at `path` to `writer`.
+    pub fn render_version_for_path(
+        &self,
+        path: &[String],
+        writer: &mut dyn Write,
+    ) -> io::Result<()> {
+        let Some(commands) = self.command_path(path) else {
+            return Ok(());
+        };
+        let Some(target) = commands.last() else {
+            return Ok(());
+        };
+        let Some(version) = target.version_text() else {
+            return Ok(());
+        };
+
+        let mut segments = path.to_vec();
+        if let Some(bin_name) = &self.bin_name
+            && let Some(first) = segments.first_mut()
+        {
+            *first = bin_name.clone();
+        }
+        writeln!(writer, "{} {version}", segments.join(" "))
+    }
+
     pub(crate) fn usage_line_for_path(&self, path: &[String]) -> Option<String> {
         let commands = self.command_path(path)?;
         let target = commands.last()?;

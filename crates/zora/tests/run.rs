@@ -42,6 +42,68 @@ fn version_flag_is_unknown_when_version_is_unset() {
 }
 
 #[test]
+fn version_flag_requests_subcommand_version() {
+    let command = Command::new("app")
+        .version("1.0")
+        .subcommand(Command::new("serve").version("2.0").action(|_| Ok(())));
+
+    match command
+        .try_parse_from(["app", "serve", "--version"])
+        .unwrap()
+    {
+        Parsed::VersionForPath { path } => assert_eq!(path, ["app", "serve"]),
+        other => panic!("expected subcommand version, got {other:?}"),
+    }
+    match command.try_parse_from(["app", "serve", "-V"]).unwrap() {
+        Parsed::VersionForPath { path } => assert_eq!(path, ["app", "serve"]),
+        other => panic!("expected subcommand version, got {other:?}"),
+    }
+}
+
+#[test]
+fn subcommand_without_version_rejects_version_flag() {
+    let command = Command::new("app")
+        .version("1.0")
+        .subcommand(Command::new("serve").action(|_| Ok(())));
+
+    let error = command
+        .try_parse_from(["app", "serve", "--version"])
+        .unwrap_err();
+
+    assert!(
+        error.to_string().contains("unknown flag '--version'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn run_with_io_prints_subcommand_version() {
+    let command = Command::new("app")
+        .version("1.0")
+        .subcommand(Command::new("serve").version("2.0").action(|_| Ok(())));
+
+    let (code, out, err) = run(&command, &["app", "serve", "--version"]);
+
+    assert_eq!(code.code(), 0, "{err}");
+    assert_eq!(out, "app serve 2.0\n");
+    assert!(err.is_empty(), "{err}");
+}
+
+#[test]
+fn try_run_reports_subcommand_version() {
+    let command = Command::new("app")
+        .version("1.0")
+        .subcommand(Command::new("serve").version("2.0").action(|_| Ok(())));
+
+    assert_eq!(
+        command.try_run_from(["app", "serve", "--version"]).unwrap(),
+        Outcome::VersionForPath {
+            path: vec!["app".to_owned(), "serve".to_owned()],
+        }
+    );
+}
+
+#[test]
 fn renders_version_line() {
     let command = Command::new("app").version("1.2.3");
 

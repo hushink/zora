@@ -16,6 +16,11 @@ pub enum Outcome {
     },
     /// Version information was requested.
     Version,
+    /// Version information was requested for the command at this path.
+    VersionForPath {
+        /// The command path from the root command to the target command.
+        path: Vec<String>,
+    },
     /// Completion protocol output was produced.
     Complete(crate::CompletionResult),
     /// A shell completion script was requested.
@@ -44,6 +49,7 @@ impl Command {
             }
             Parsed::Help { path } => Ok(Outcome::Help { path }),
             Parsed::Version => Ok(Outcome::Version),
+            Parsed::VersionForPath { path } => Ok(Outcome::VersionForPath { path }),
             Parsed::Complete(result) => Ok(Outcome::Complete(result)),
             Parsed::CompletionScript {
                 shell,
@@ -75,6 +81,10 @@ impl Command {
             }
             Ok(Parsed::Version) => {
                 let _ = self.render_version_to(out);
+                ExitCode::SUCCESS
+            }
+            Ok(Parsed::VersionForPath { path }) => {
+                let _ = self.render_version_for_path(&path, out);
                 ExitCode::SUCCESS
             }
             Ok(Parsed::Complete(result)) => {

@@ -17,6 +17,11 @@ pub enum Parsed {
     },
     /// Version information was requested.
     Version,
+    /// Version information was requested for a subcommand.
+    VersionForPath {
+        /// The command path from the root command to the target command.
+        path: Vec<String>,
+    },
     /// Completion protocol output was requested.
     Complete(crate::CompletionResult),
     /// A shell completion script was requested.
@@ -84,12 +89,11 @@ impl Command {
                     return Ok(Parsed::Help { path });
                 }
                 if name == "version"
-                    && path.len() == 1
                     && current.version_flag_enabled
-                    && self.version.is_some()
+                    && current.version.is_some()
                     && find_flag(current, &inherited, "version").is_none()
                 {
-                    return Ok(Parsed::Version);
+                    return Ok(version_request(&path));
                 }
                 let flag = find_flag(current, &inherited, name)
                     .ok_or_else(|| unknown_flag(name, current, &inherited))
@@ -115,12 +119,11 @@ impl Command {
                     return Ok(Parsed::Help { path });
                 }
                 if text == "-V"
-                    && path.len() == 1
                     && current.version_flag_enabled
-                    && self.version.is_some()
+                    && current.version.is_some()
                     && find_shorthand(current, &inherited, 'V').is_none()
                 {
-                    return Ok(Parsed::Version);
+                    return Ok(version_request(&path));
                 }
                 let first = text[1..].chars().next().expect("checked length");
                 if looks_like_negative_number(text)
@@ -367,6 +370,16 @@ impl Command {
             return Ok(Parsed::Help { path });
         }
         Ok(Parsed::Run(Invocation::new(path, matches, warnings)))
+    }
+}
+
+fn version_request(path: &[String]) -> Parsed {
+    if path.len() == 1 {
+        Parsed::Version
+    } else {
+        Parsed::VersionForPath {
+            path: path.to_vec(),
+        }
     }
 }
 
