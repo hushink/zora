@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Core introspection accessors for command, flag, and positional metadata.
 - `Flag::hidden` (and `#[zora(hidden)]` in derives) keeps a flag out of help,
   completion, and generated documentation while still accepting it on input.
+- `Flag::value_name` (and `#[zora(value_name = "FILE")]`) customizes the value
+  placeholder shown in help and generated documentation.
 - `Command::persistent_flags` for reading the flags a command exposes to its
   descendants.
 - `Command::configure_subcommand` for attaching behavior to derived trees.

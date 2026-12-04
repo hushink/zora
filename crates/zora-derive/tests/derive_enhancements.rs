@@ -114,6 +114,23 @@ struct Values {
 
 #[derive(ZoraParser)]
 #[allow(dead_code)]
+struct ValueName {
+    #[zora(value_name = "FILE")]
+    config: String,
+}
+
+#[test]
+fn reads_flag_value_names() {
+    let command = ValueName::command();
+    let config = command
+        .flags()
+        .find(|flag| flag.name() == "config")
+        .expect("config flag");
+    assert_eq!(config.value_name_text(), Some("FILE"));
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
 struct HiddenFlag {
     #[zora(hidden)]
     secret: bool,

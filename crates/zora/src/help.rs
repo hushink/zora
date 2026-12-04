@@ -615,7 +615,8 @@ fn write_flag_rows(
                 None => format!("    --{}", flag.name),
             };
             if flag.parser.takes_value {
-                left.push_str(&format!(" <{}>", flag.name));
+                let value_name = flag.value_name.as_deref().unwrap_or(flag.name.as_str());
+                left.push_str(&format!(" <{value_name}>"));
             }
             let mut description = flag.help.clone().unwrap_or_default();
             if flag.required {

@@ -22,6 +22,21 @@ fn renders_long_about_at_the_top() {
 }
 
 #[test]
+fn renders_custom_flag_value_names() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("config", ValueParser::string())
+                .value_name("FILE")
+                .help("Config file"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render(&command);
+
+    assert!(text.contains("--config <FILE>"), "{text}");
+}
+
+#[test]
 fn hidden_flags_are_not_rendered() {
     let command = Command::new("app")
         .flag(Flag::new("visible", ValueParser::bool()).help("Visible"))

@@ -69,6 +69,21 @@ fn renders_arguments_table() {
 }
 
 #[test]
+fn renders_custom_flag_value_names() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("config", ValueParser::string())
+                .value_name("FILE")
+                .help("Config file"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("`--config <FILE>`"), "{text}");
+}
+
+#[test]
 fn omits_hidden_flags() {
     let command = Command::new("app")
         .flag(Flag::new("visible", ValueParser::bool()).help("Visible"))

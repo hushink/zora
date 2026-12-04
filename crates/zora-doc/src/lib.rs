@@ -431,7 +431,8 @@ fn flag_label(flag: &Flag) -> String {
         None => format!("--{}", flag.name()),
     };
     if flag.takes_value() {
-        label.push_str(&format!(" <{}>", flag.name()));
+        let value_name = flag.value_name_text().unwrap_or(flag.name());
+        label.push_str(&format!(" <{value_name}>"));
     }
     label
 }

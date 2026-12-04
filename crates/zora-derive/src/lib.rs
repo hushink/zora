@@ -50,6 +50,7 @@ struct CommandAttrs {
 #[derive(Default)]
 struct FieldAttrs {
     name: Option<String>,
+    value_name: Option<String>,
     short: Option<char>,
     help: Option<String>,
     positional: bool,
@@ -259,6 +260,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.default.is_some()
             || attrs.required
             || attrs.hidden
+            || attrs.value_name.is_some()
             || !attrs.possible_values.is_empty()
         {
             return Err(syn::Error::new_spanned(
@@ -279,10 +281,15 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     }
 
     if attrs.positional {
-        if attrs.short.is_some() || attrs.global || attrs.default.is_some() || attrs.hidden {
+        if attrs.short.is_some()
+            || attrs.global
+            || attrs.default.is_some()
+            || attrs.hidden
+            || attrs.value_name.is_some()
+        {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, default, and hidden are not supported on positional arguments",
+                "short, global, default, hidden, and value_name are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -317,6 +324,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
 
     if let Some(short) = attrs.short {
         expr = quote!(#expr.short(#short));
+    }
+    if let Some(value_name) = &attrs.value_name {
+        let lit = LitStr::new(value_name, Span::call_site());
+        expr = quote!(#expr.value_name(#lit));
     }
     if let Some(help) = &attrs.help {
         let lit = LitStr::new(help, Span::call_site());
@@ -492,6 +503,8 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
             } else if meta.path.is_ident("short") {
                 let value: LitChar = meta.value()?.parse()?;
                 parsed.short = Some(value.value());
+            } else if meta.path.is_ident("value_name") {
+                parsed.value_name = Some(string_value(&meta)?);
             } else if meta.path.is_ident("help") {
                 parsed.help = Some(string_value(&meta)?);
             } else if meta.path.is_ident("default") {

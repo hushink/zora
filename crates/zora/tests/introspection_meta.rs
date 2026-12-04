@@ -62,6 +62,15 @@ fn exposes_required_and_deprecated_flag_metadata() {
 }
 
 #[test]
+fn exposes_flag_value_names() {
+    let flag = Flag::new("config", ValueParser::string()).value_name("FILE");
+    assert_eq!(flag.value_name_text(), Some("FILE"));
+
+    let default = Flag::new("config", ValueParser::string());
+    assert_eq!(default.value_name_text(), None);
+}
+
+#[test]
 fn exposes_hidden_flag_metadata() {
     let hidden = Flag::new("secret", ValueParser::bool()).hidden();
     assert!(hidden.is_hidden());

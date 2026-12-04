@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 /// A command-line flag.
 pub struct Flag {
     pub(crate) name: String,
+    pub(crate) value_name: Option<String>,
     pub(crate) short: Option<char>,
     pub(crate) required: bool,
     pub(crate) default_value: Option<OsString>,
@@ -22,6 +23,7 @@ impl Flag {
     pub fn new(name: impl Into<String>, parser: ValueParser) -> Self {
         Self {
             name: name.into(),
+            value_name: None,
             short: None,
             required: false,
             default_value: None,
@@ -93,6 +95,17 @@ impl Flag {
     /// Returns the flag's long name.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Sets the placeholder shown for the flag's value in help output.
+    pub fn value_name(mut self, value_name: impl Into<String>) -> Self {
+        self.value_name = Some(value_name.into());
+        self
+    }
+
+    /// Returns the placeholder shown for the flag's value.
+    pub fn value_name_text(&self) -> Option<&str> {
+        self.value_name.as_deref()
     }
 
     /// Returns the flag's shorthand character.
