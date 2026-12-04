@@ -9,6 +9,8 @@ use crate::{Command, Flag, Group, ValueParser};
 pub enum HelpSection {
     /// The usage line.
     Usage,
+    /// Positional arguments with descriptions.
+    Arguments,
     /// Command aliases.
     Aliases,
     /// Example invocations.
@@ -238,6 +240,9 @@ impl Command {
                     }
                     true
                 }
+                HelpSection::Arguments => {
+                    self.write_arguments_section(color, term_width, &mut buffer)?
+                }
                 HelpSection::Aliases => self.write_aliases_section(color, &mut buffer)?,
                 HelpSection::Examples => self.write_examples_section(color, &mut buffer)?,
                 HelpSection::Commands => {
@@ -273,6 +278,33 @@ impl Command {
         }
 
         Ok(())
+    }
+
+    fn write_arguments_section(
+        &self,
+        color: bool,
+        term_width: usize,
+        writer: &mut dyn Write,
+    ) -> io::Result<bool> {
+        let rows: Vec<(String, String)> = self
+            .positionals
+            .iter()
+            .filter_map(|positional| {
+                let help = positional.help_text()?;
+                let label = if positional.is_required() {
+                    format!("<{}>", positional.name())
+                } else {
+                    format!("[{}]", positional.name())
+                };
+                Some((label, help.to_owned()))
+            })
+            .collect();
+        if rows.is_empty() {
+            return Ok(false);
+        }
+        writeln!(writer, "{}", styled_heading("Arguments:", color))?;
+        write_rows(writer, &rows, term_width)?;
+        Ok(true)
     }
 
     fn write_aliases_section(&self, color: bool, writer: &mut dyn Write) -> io::Result<bool> {

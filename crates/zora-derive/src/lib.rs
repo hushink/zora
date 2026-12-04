@@ -294,6 +294,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
         if attrs.required {
             expr = quote!(#expr.required());
         }
+        if let Some(help) = &attrs.help {
+            let lit = LitStr::new(help, Span::call_site());
+            expr = quote!(#expr.help(#lit));
+        }
         if !attrs.possible_values.is_empty() {
             let values = attrs
                 .possible_values

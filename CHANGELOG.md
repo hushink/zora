@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under different parents no longer overwrite each other.
 - `zora-cli`: a `zora` binary with `new` scaffolding, embedded derive/builder
   templates, and optional git initialization.
+- `zora-cli`: binary-level integration coverage for help, version, scaffolding,
+  and error exits.
 - Core introspection accessors for command, flag, and positional metadata.
 - `Command::persistent_flags` for reading the flags a command exposes to its
   descendants.
@@ -43,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   positionals, and persistent flag inheritance.
 - Declarative positional arguments with arity ranges and argument validators
   (`exact`, `min`, `max`, `range`, `only_valid`, `match_all`, `arbitrary`).
+- Positional arguments accept `help` text, rendered in a new `Arguments` help
+  section and in generated Markdown/man argument tables.
+- `HelpSection::Arguments` for controlling the arguments help section.
+- `zora-derive`: doc comments on positional fields become argument help.
 - Typed `ValueParser` support: booleans, strings, OS strings, paths, integers,
   floats, counts, multi-values, delimiters, possible values, and custom
   `FromStr` parsers.

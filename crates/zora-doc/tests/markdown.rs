@@ -69,6 +69,17 @@ fn renders_arguments_table() {
 }
 
 #[test]
+fn renders_positional_help() {
+    let command = Command::new("app")
+        .positional(Positional::new("file").help("Input file"))
+        .action(|_| Ok(()));
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("| `file` | yes | Input file |"), "{text}");
+}
+
+#[test]
 fn renders_flags_table() {
     let text = render_markdown(&demo());
 

@@ -148,6 +148,7 @@ impl Command {
             term_width: None,
             help_sections: vec![
                 HelpSection::Usage,
+                HelpSection::Arguments,
                 HelpSection::Aliases,
                 HelpSection::Examples,
                 HelpSection::Commands,

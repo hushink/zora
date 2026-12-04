@@ -463,6 +463,9 @@ fn flag_description(flag: &Flag) -> String {
 
 fn positional_detail(positional: &Positional) -> String {
     let mut parts = Vec::new();
+    if let Some(help) = positional.help_text() {
+        parts.push(help.to_owned());
+    }
     let minimum = positional.min_values();
 
     match positional.max_values() {

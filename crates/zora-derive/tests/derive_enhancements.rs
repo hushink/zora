@@ -112,6 +112,23 @@ struct Values {
     mode: Option<String>,
 }
 
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+struct PositionalHelp {
+    /// Input file to read.
+    #[zora(positional)]
+    file: String,
+}
+
+#[test]
+fn reads_positional_help_from_doc_comments() {
+    let command = PositionalHelp::command();
+    assert_eq!(
+        command.positionals()[0].help_text(),
+        Some("Input file to read.")
+    );
+}
+
 #[test]
 fn reads_possible_values() {
     let command = Values::command();

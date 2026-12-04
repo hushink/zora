@@ -46,7 +46,7 @@ fn main() -> zora::ExitCode {
                 .short('s')
                 .help("Shout the greeting"),
         )
-        .positional(Positional::new("name").optional())
+        .positional(Positional::new("name").optional().help("Name to greet"))
         .action(|ctx| {
             let name = ctx
                 .matches
@@ -141,10 +141,10 @@ zora does not depend on any async runtime; the caller drives the future.
 
 `zora-derive` provides `ZoraParser` for root structs and `ZoraSubcommand` for
 subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
-positional arguments. Doc comments become command `about`/`long_about` text and
-flag help unless an explicit attribute overrides them; `#[zora(skip)]` excludes
-a field, and `#[zora(possible_values = "a,b")]` constrains flag or positional
-values. Actions can be bound directly with `#[zora(action = "path")]`;
+positional arguments. Doc comments become command `about`/`long_about` text and flag
+or positional help unless an explicit attribute overrides them;
+`#[zora(skip)]` excludes a field, and `#[zora(possible_values = "a,b")]`
+constrains flag or positional values. Actions can be bound directly with `#[zora(action = "path")]`;
 `#[zora(action_async = "path")]` binds async handlers when zora's `async`
 feature is enabled.
 
@@ -234,8 +234,7 @@ completion, hooks, async execution, and configuration. `zora-doc` generates
 Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
-Planned next steps: binary-level CLI integration tests and performance
-benchmarks.
+Planned next steps: performance benchmarks and broader CI coverage.
 
 ## License
 

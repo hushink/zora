@@ -3,6 +3,7 @@ use std::ops::{RangeFrom, RangeInclusive};
 /// A positional argument.
 pub struct Positional {
     pub(crate) name: String,
+    pub(crate) help: Option<String>,
     pub(crate) min: usize,
     pub(crate) max: Option<usize>,
     pub(crate) possible_values: Vec<String>,
@@ -14,11 +15,23 @@ impl Positional {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            help: None,
             min: 1,
             max: Some(1),
             possible_values: Vec::new(),
             complete_values: None,
         }
+    }
+
+    /// Sets the description shown in help and generated documentation.
+    pub fn help(mut self, help: impl Into<String>) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
+    /// Returns the argument's description.
+    pub fn help_text(&self) -> Option<&str> {
+        self.help.as_deref()
     }
 
     /// Sets a callback that supplies dynamic completions for this argument.

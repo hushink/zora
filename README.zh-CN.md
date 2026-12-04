@@ -41,7 +41,7 @@ fn main() -> zora::ExitCode {
                 .short('s')
                 .help("大声问好"),
         )
-        .positional(Positional::new("name").optional())
+        .positional(Positional::new("name").optional().help("要问候的名字"))
         .action(|ctx| {
             let name = ctx
                 .matches
@@ -131,7 +131,7 @@ async fn main() -> zora::ExitCode {
 
 `zora-derive` 提供 `ZoraParser`（根结构体）与 `ZoraSubcommand`（子命令枚举）。
 字段映射为 flag，`#[zora(positional)]` 标记位置参数。文档注释自动成为命令的
-`about`/`long_about` 与 flag help（显式属性优先）；`#[zora(skip)]` 排除字段，
+`about`/`long_about` 与 flag/位置参数 help（显式属性优先）；`#[zora(skip)]` 排除字段，
 `#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
 `#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
 `#[zora(action_async = "path")]` 可绑定异步 handler。
@@ -220,7 +220,7 @@ Command::new("app")
 `zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
-后续工作：二进制层面的 CLI 集成测试与性能基准。
+后续工作：性能基准与更完整的 CI 覆盖。
 
 ## 许可证
 

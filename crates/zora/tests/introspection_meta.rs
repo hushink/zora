@@ -62,6 +62,13 @@ fn exposes_required_and_deprecated_flag_metadata() {
 }
 
 #[test]
+fn exposes_positional_help() {
+    let positional = Positional::new("file").help("Input file");
+
+    assert_eq!(positional.help_text(), Some("Input file"));
+}
+
+#[test]
 fn exposes_persistent_flags_separately() {
     let command = Command::new("app")
         .flag(Flag::new("local", ValueParser::bool()))

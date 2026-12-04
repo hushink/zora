@@ -1,4 +1,4 @@
-use zora::{Command, Flag, HelpSection, ValueParser};
+use zora::{Command, Flag, HelpSection, Positional, ValueParser};
 
 fn runnable(name: &str) -> Command {
     Command::new(name).action(|_| Ok(()))
@@ -19,6 +19,22 @@ fn renders_long_about_at_the_top() {
     let text = render(&command);
 
     assert!(text.starts_with("Detailed description\n\nUsage:"), "{text}");
+}
+
+#[test]
+fn renders_argument_descriptions_when_provided() {
+    let command = Command::new("app")
+        .positional(Positional::new("file").help("Input file"))
+        .positional(Positional::new("output").optional().help("Output file"))
+        .action(|_| Ok(()));
+
+    let text = render(&command);
+
+    assert!(text.contains("Arguments:"), "{text}");
+    assert!(text.contains("<file>"), "{text}");
+    assert!(text.contains("Input file"), "{text}");
+    assert!(text.contains("[output]"), "{text}");
+    assert!(text.contains("Output file"), "{text}");
 }
 
 #[test]
