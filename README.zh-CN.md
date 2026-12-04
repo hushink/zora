@@ -104,6 +104,10 @@ Command::new("app").subcommand(
 );
 ```
 
+回调可通过 `ctx.flag_value`、`ctx.flag_values` 与 `ctx.flag_present` 读取 partial
+之前已解析的 flag 状态（尽力而为）。待填值 flag 以及 `--flag=` 之后的静态候选值
+也会自动补全。
+
 ## Async
 
 启用 `async` feature，使用 `*_async` 注册与异步运行入口；zora 不绑定 runtime：
@@ -129,7 +133,8 @@ async fn main() -> zora::ExitCode {
 字段映射为 flag，`#[zora(positional)]` 标记位置参数。文档注释自动成为命令的
 `about`/`long_about` 与 flag help（显式属性优先）；`#[zora(skip)]` 排除字段，
 `#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
-`#[zora(action = "path")]` 直接绑定 action。
+`#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
+`#[zora(action_async = "path")]` 可绑定异步 handler。
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
@@ -215,7 +220,7 @@ Command::new("app")
 `zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
-后续工作：derive 的 async action 支持，以及更丰富的补全上下文。
+后续工作：二进制层面的 CLI 集成测试与性能基准。
 
 ## 许可证
 

@@ -1,4 +1,5 @@
-use std::ffi::OsString;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 
 use crate::{Command, Flag};
@@ -117,6 +118,8 @@ pub struct CompletionCtx<'a> {
     pub(crate) command_path: &'a [String],
     pub(crate) partial: &'a str,
     pub(crate) prior_args: &'a [OsString],
+    pub(crate) values: &'a HashMap<String, Vec<OsString>>,
+    pub(crate) present: &'a HashSet<String>,
 }
 
 impl CompletionCtx<'_> {
@@ -133,6 +136,30 @@ impl CompletionCtx<'_> {
     /// Returns the command-line tokens before the partial token.
     pub fn prior_args(&self) -> &[OsString] {
         self.prior_args
+    }
+
+    /// Returns the last value recorded for a flag before the partial token.
+    ///
+    /// This is a best-effort view: completion runs before full parsing, so
+    /// defaults and validation are not applied.
+    pub fn flag_value(&self, flag: &str) -> Option<&OsStr> {
+        self.values
+            .get(flag)
+            .and_then(|values| values.last())
+            .map(OsString::as_os_str)
+    }
+
+    /// Returns every value recorded for a flag before the partial token.
+    ///
+    /// This is a best-effort view: completion runs before full parsing, so
+    /// defaults and validation are not applied.
+    pub fn flag_values(&self, flag: &str) -> &[OsString] {
+        self.values.get(flag).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// Returns whether a flag appeared before the partial token.
+    pub fn flag_present(&self, flag: &str) -> bool {
+        self.present.contains(flag)
     }
 }
 
@@ -335,9 +362,15 @@ impl Command {
         let mut positional_count = 0usize;
         let mut after_terminator = false;
         let mut pending_flag: Option<&'a Flag> = None;
+        let mut values: HashMap<String, Vec<OsString>> = HashMap::new();
+        let mut present: HashSet<String> = HashSet::new();
 
         for token in &tokens {
-            if pending_flag.take().is_some() {
+            if let Some(flag) = pending_flag.take() {
+                values
+                    .entry(flag.name.clone())
+                    .or_default()
+                    .push(token.clone());
                 continue;
             }
             if after_terminator {
@@ -362,10 +395,17 @@ impl Command {
                 if let Some(flag) = all_flags(current, &inherited)
                     .into_iter()
                     .find(|flag| flag.name == name)
-                    && flag.parser.takes_value
-                    && inline.is_none()
                 {
-                    pending_flag = Some(flag);
+                    present.insert(flag.name.clone());
+                    if flag.parser.takes_value {
+                        match inline {
+                            Some(value) => values
+                                .entry(flag.name.clone())
+                                .or_default()
+                                .push(OsString::from(value)),
+                            None => pending_flag = Some(flag),
+                        }
+                    }
                 }
                 continue;
             }
@@ -373,14 +413,23 @@ impl Command {
             if text.starts_with('-') && text.len() > 1 {
                 let body = &text[1..];
                 for (index, short) in body.char_indices() {
-                    if let Some(flag) = all_flags(current, &inherited)
+                    let Some(flag) = all_flags(current, &inherited)
                         .into_iter()
                         .find(|flag| flag.short == Some(short))
-                        && flag.parser.takes_value
-                    {
+                    else {
+                        continue;
+                    };
+                    present.insert(flag.name.clone());
+                    if flag.parser.takes_value {
                         let rest = &body[index + short.len_utf8()..];
                         if rest.is_empty() {
                             pending_flag = Some(flag);
+                        } else {
+                            let value = rest.strip_prefix('=').unwrap_or(rest);
+                            values
+                                .entry(flag.name.clone())
+                                .or_default()
+                                .push(OsString::from(value));
                         }
                         break;
                     }
@@ -403,12 +452,52 @@ impl Command {
             command_path: &path,
             partial: &partial,
             prior_args: &tokens,
+            values: &values,
+            present: &present,
         };
 
         if let Some(flag) = pending_flag {
             return match &flag.complete_values {
                 Some(complete) => complete(&context),
-                None => CompletionResult::new(Vec::new(), Directive::Default),
+                None => {
+                    let candidates = flag
+                        .possible_values
+                        .iter()
+                        .filter(|value| value.starts_with(&partial))
+                        .map(|value| Candidate::new(value.clone()))
+                        .collect();
+                    CompletionResult::new(candidates, Directive::Default)
+                }
+            };
+        }
+
+        if !after_terminator
+            && let Some((name, value_partial)) = partial
+                .strip_prefix("--")
+                .and_then(|rest| rest.split_once('='))
+            && let Some(flag) = all_flags(current, &inherited)
+                .into_iter()
+                .find(|flag| flag.name == name)
+            && flag.parser.takes_value
+        {
+            let value_context = CompletionCtx {
+                command_path: &path,
+                partial: value_partial,
+                prior_args: &tokens,
+                values: &values,
+                present: &present,
+            };
+            return match &flag.complete_values {
+                Some(complete) => complete(&value_context),
+                None => {
+                    let candidates = flag
+                        .possible_values
+                        .iter()
+                        .filter(|value| value.starts_with(value_partial))
+                        .map(|value| Candidate::new(value.clone()))
+                        .collect();
+                    CompletionResult::new(candidates, Directive::Default)
+                }
             };
         }
 

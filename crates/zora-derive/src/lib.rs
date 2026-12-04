@@ -4,7 +4,8 @@
 //! `#[derive(ZoraSubcommand)]` attaches an enum's variants as subcommands.
 //! Doc comments become `about`/`long_about`/help text unless explicit
 //! `#[zora(...)]` attributes override them. Actions can be attached with
-//! `#[zora(action = "path")]` or manually after the metadata is built.
+//! `#[zora(action = "path")]` or `#[zora(action_async = "path")]` (with zora's
+//! `async` feature), or manually after the metadata is built.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
@@ -43,6 +44,7 @@ struct CommandAttrs {
     aliases: Vec<String>,
     hidden: bool,
     action: Option<syn::Path>,
+    action_async: Option<syn::Path>,
 }
 
 #[derive(Default)]
@@ -230,6 +232,9 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     }
     if let Some(action) = &attrs.action {
         expr = quote!(#expr.action(#action));
+    }
+    if let Some(action) = &attrs.action_async {
+        expr = quote!(#expr.action_async(#action));
     }
 
     expr
@@ -440,6 +445,10 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
             } else if meta.path.is_ident("action") {
                 let value = string_value(&meta)?;
                 parsed.action =
+                    Some(syn::parse_str::<syn::Path>(&value).map_err(|error| meta.error(error))?);
+            } else if meta.path.is_ident("action_async") {
+                let value = string_value(&meta)?;
+                parsed.action_async =
                     Some(syn::parse_str::<syn::Path>(&value).map_err(|error| meta.error(error))?);
             } else {
                 return Err(meta.error("unsupported zora command attribute"));

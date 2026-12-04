@@ -112,6 +112,10 @@ Command::new("app").subcommand(
 );
 ```
 
+Callbacks can inspect best-effort flag state parsed before the partial token
+with `ctx.flag_value`, `ctx.flag_values`, and `ctx.flag_present`. Static
+possible values are completed for a pending flag and after `--flag=`.
+
 ## Async handlers
 
 Enable the `async` feature and use `*_async` registration plus an async runner:
@@ -140,7 +144,9 @@ subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
 positional arguments. Doc comments become command `about`/`long_about` text and
 flag help unless an explicit attribute overrides them; `#[zora(skip)]` excludes
 a field, and `#[zora(possible_values = "a,b")]` constrains flag or positional
-values. Actions can be bound directly with `#[zora(action = "path")]`.
+values. Actions can be bound directly with `#[zora(action = "path")]`;
+`#[zora(action_async = "path")]` binds async handlers when zora's `async`
+feature is enabled.
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
@@ -228,8 +234,8 @@ completion, hooks, async execution, and configuration. `zora-doc` generates
 Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
-Planned next steps: async action support for derives and richer completion
-context.
+Planned next steps: binary-level CLI integration tests and performance
+benchmarks.
 
 ## License
 

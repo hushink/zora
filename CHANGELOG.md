@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `zora-derive`: `#[zora(action = "...")]` action binding, doc-comment
   `about`/`long_about`/help fallback, `#[zora(skip)]`, and comma-separated
   `possible_values` on flags and positionals.
+- `zora-derive`: `#[zora(action_async = "...")]` binds async handlers when
+  zora's `async` feature is enabled.
 - `zora-doc`: Markdown and man page rendering plus command-tree file
   generation.
 - `zora-doc`: subcommand pages render inherited persistent flags under
@@ -55,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switches.
 - Shell completion scripts for bash, zsh, fish, and PowerShell plus the
   hidden `__complete` protocol and dynamic completion callbacks.
+- Completion callbacks expose best-effort flag values and presence through
+  `CompletionCtx::flag_value`, `flag_values`, and `flag_present`.
+- Completion fills static possible values for a pending flag and after
+  `--flag=`.
 - Did-you-mean suggestions (configurable/disableable), `SuggestFor`,
   deprecated commands/flags, hidden commands, aliases, and prefix matching.
 - Flag constraints: `required`, `required_together`, `one_required`, and

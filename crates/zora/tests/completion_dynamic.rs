@@ -111,3 +111,115 @@ fn flag_callback_overrides_possible_values() {
 
     assert_eq!(values(&result), ["dynamic"]);
 }
+
+fn recording_command(seen: Arc<Mutex<Vec<Option<String>>>>) -> Command {
+    Command::new("app")
+        .flag(Flag::new("env", ValueParser::string()).short('e'))
+        .flag(
+            Flag::new("target", ValueParser::string()).complete_values(move |context| {
+                seen.lock().unwrap().push(
+                    context
+                        .flag_value("env")
+                        .map(|value| value.to_string_lossy().into_owned()),
+                );
+                CompletionResult::new(Vec::new(), Directive::Default)
+            }),
+        )
+        .action(|_| Ok(()))
+}
+
+#[test]
+fn completes_possible_values_for_pending_flags() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("format", ValueParser::string())
+                .short('f')
+                .possible_values(["json", "yaml"]),
+        )
+        .action(|_| Ok(()));
+
+    assert_eq!(
+        values(&complete(&command, &["--format", ""])),
+        ["json", "yaml"]
+    );
+    assert_eq!(values(&complete(&command, &["--format", "j"])), ["json"]);
+    assert_eq!(values(&complete(&command, &["-f", "y"])), ["yaml"]);
+}
+
+#[test]
+fn completes_values_after_inline_equals() {
+    let command = Command::new("app")
+        .flag(Flag::new("format", ValueParser::string()).possible_values(["json", "yaml"]))
+        .flag(
+            Flag::new("output", ValueParser::string()).complete_values(|context| {
+                CompletionResult::new(
+                    vec![Candidate::new(format!("{}-out", context.partial()))],
+                    Directive::Default,
+                )
+            }),
+        )
+        .action(|_| Ok(()));
+
+    assert_eq!(values(&complete(&command, &["--format=j"])), ["json"]);
+    assert_eq!(
+        values(&complete(&command, &["--format="])),
+        ["json", "yaml"]
+    );
+    assert_eq!(values(&complete(&command, &["--output=st"])), ["st-out"]);
+}
+
+#[test]
+fn callback_receives_prior_flag_values() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let command = recording_command(Arc::clone(&seen));
+
+    complete(&command, &["--env", "prod", "--target", ""]);
+    complete(&command, &["--env=staging", "--target", ""]);
+    complete(&command, &["-e", "dev", "--target", ""]);
+    complete(&command, &["-e=qa", "--target", ""]);
+    complete(&command, &["-eattached", "--target", ""]);
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            Some("prod".to_owned()),
+            Some("staging".to_owned()),
+            Some("dev".to_owned()),
+            Some("qa".to_owned()),
+            Some("attached".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn callback_reports_all_flag_values_and_presence() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let command = Command::new("app")
+        .flag(Flag::new("env", ValueParser::string()))
+        .flag(Flag::new("verbose", ValueParser::bool()))
+        .flag(
+            Flag::new("target", ValueParser::string()).complete_values(move |context| {
+                let values: Vec<String> = context
+                    .flag_values("env")
+                    .iter()
+                    .map(|value| value.to_string_lossy().into_owned())
+                    .collect();
+                sink.lock()
+                    .unwrap()
+                    .push((values, context.flag_present("verbose")));
+                CompletionResult::new(Vec::new(), Directive::Default)
+            }),
+        )
+        .action(|_| Ok(()));
+
+    complete(
+        &command,
+        &["--env", "a", "--env", "b", "--verbose", "--target", ""],
+    );
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [(vec!["a".to_owned(), "b".to_owned()], true)]
+    );
+}
