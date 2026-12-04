@@ -504,7 +504,7 @@ impl Command {
         if !after_terminator && partial.starts_with("--") {
             let candidates = all_flags(current, &inherited)
                 .into_iter()
-                .filter(|flag| flag.deprecated.is_none())
+                .filter(|flag| flag.deprecated.is_none() && !flag.hidden)
                 .map(|flag| {
                     Candidate::with_description(
                         format!("--{}", flag.name),
@@ -519,7 +519,7 @@ impl Command {
         if !after_terminator && partial.starts_with('-') && !partial.starts_with("--") {
             let mut candidates = Vec::new();
             for flag in all_flags(current, &inherited) {
-                if flag.deprecated.is_some() {
+                if flag.deprecated.is_some() || flag.hidden {
                     continue;
                 }
                 if let Some(short) = flag.short {

@@ -22,6 +22,23 @@ fn renders_long_about_at_the_top() {
 }
 
 #[test]
+fn hidden_flags_are_not_rendered() {
+    let command = Command::new("app")
+        .flag(Flag::new("visible", ValueParser::bool()).help("Visible"))
+        .flag(
+            Flag::new("secret", ValueParser::bool())
+                .hidden()
+                .help("Secret"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render(&command);
+
+    assert!(text.contains("--visible"), "{text}");
+    assert!(!text.contains("--secret"), "{text}");
+}
+
+#[test]
 fn renders_argument_descriptions_when_provided() {
     let command = Command::new("app")
         .positional(Positional::new("file").help("Input file"))

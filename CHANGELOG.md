@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `zora-cli`: binary-level integration coverage for help, version, scaffolding,
   and error exits.
 - Core introspection accessors for command, flag, and positional metadata.
+- `Flag::hidden` (and `#[zora(hidden)]` in derives) keeps a flag out of help,
+  completion, and generated documentation while still accepting it on input.
 - `Command::persistent_flags` for reading the flags a command exposes to its
   descendants.
 - `Command::configure_subcommand` for attaching behavior to derived trees.

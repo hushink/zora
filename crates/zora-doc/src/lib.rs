@@ -107,7 +107,7 @@ fn render_markdown_with_links(command: &Command, inherited: &[&Flag], link_base:
 
     let flags: Vec<&Flag> = command
         .flags()
-        .filter(|flag| !flag.is_deprecated())
+        .filter(|flag| !flag.is_deprecated() && !flag.is_hidden())
         .collect();
     if !flags.is_empty() {
         let _ = writeln!(out, "## Flags");
@@ -128,7 +128,7 @@ fn render_markdown_with_links(command: &Command, inherited: &[&Flag], link_base:
     let inherited: Vec<&Flag> = inherited
         .iter()
         .copied()
-        .filter(|flag| !flag.is_deprecated())
+        .filter(|flag| !flag.is_deprecated() && !flag.is_hidden())
         .collect();
     if !inherited.is_empty() {
         let _ = writeln!(out, "## Global Flags");
@@ -212,7 +212,7 @@ pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> Stri
 
     let flags: Vec<&Flag> = command
         .flags()
-        .filter(|flag| !flag.is_deprecated())
+        .filter(|flag| !flag.is_deprecated() && !flag.is_hidden())
         .collect();
     if !flags.is_empty() {
         let _ = writeln!(out, ".SH OPTIONS");
@@ -226,7 +226,7 @@ pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> Stri
     let inherited: Vec<&Flag> = inherited
         .iter()
         .copied()
-        .filter(|flag| !flag.is_deprecated())
+        .filter(|flag| !flag.is_deprecated() && !flag.is_hidden())
         .collect();
     if !inherited.is_empty() {
         let _ = writeln!(out, ".SH GLOBAL OPTIONS");

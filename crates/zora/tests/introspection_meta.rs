@@ -62,6 +62,15 @@ fn exposes_required_and_deprecated_flag_metadata() {
 }
 
 #[test]
+fn exposes_hidden_flag_metadata() {
+    let hidden = Flag::new("secret", ValueParser::bool()).hidden();
+    assert!(hidden.is_hidden());
+
+    let visible = Flag::new("verbose", ValueParser::bool());
+    assert!(!visible.is_hidden());
+}
+
+#[test]
 fn exposes_positional_help() {
     let positional = Positional::new("file").help("Input file");
 

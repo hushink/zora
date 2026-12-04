@@ -63,6 +63,18 @@ fn completes_short_flags() {
 }
 
 #[test]
+fn does_not_complete_hidden_or_deprecated_flags() {
+    let command = Command::new("app")
+        .flag(Flag::new("visible", ValueParser::bool()).short('v'))
+        .flag(Flag::new("secret", ValueParser::bool()).short('s').hidden())
+        .flag(Flag::new("old", ValueParser::bool()).deprecated("use --visible"))
+        .action(|_| Ok(()));
+
+    assert_eq!(values(&complete(&command, &["--"])), ["--visible"]);
+    assert_eq!(values(&complete(&command, &["-"])), ["-v"]);
+}
+
+#[test]
 fn does_not_complete_hidden_or_deprecated_commands() {
     let command = Command::new("app")
         .subcommand(Command::new("secret").hidden().action(|_| Ok(())))

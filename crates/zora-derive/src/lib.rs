@@ -55,6 +55,7 @@ struct FieldAttrs {
     positional: bool,
     global: bool,
     required: bool,
+    hidden: bool,
     default: Option<String>,
     possible_values: Vec<String>,
     subcommand: bool,
@@ -257,6 +258,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.help.is_some()
             || attrs.default.is_some()
             || attrs.required
+            || attrs.hidden
             || !attrs.possible_values.is_empty()
         {
             return Err(syn::Error::new_spanned(
@@ -277,10 +279,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     }
 
     if attrs.positional {
-        if attrs.short.is_some() || attrs.global || attrs.default.is_some() {
+        if attrs.short.is_some() || attrs.global || attrs.default.is_some() || attrs.hidden {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, and default are not supported on positional arguments",
+                "short, global, default, and hidden are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -329,6 +331,9 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     if let Some(default) = &attrs.default {
         let lit = LitStr::new(default, Span::call_site());
         expr = quote!(#expr.default_value(#lit));
+    }
+    if attrs.hidden {
+        expr = quote!(#expr.hidden());
     }
     if !attrs.possible_values.is_empty() {
         let values = attrs
@@ -497,6 +502,8 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.global = true;
             } else if meta.path.is_ident("required") {
                 parsed.required = true;
+            } else if meta.path.is_ident("hidden") {
+                parsed.hidden = true;
             } else if meta.path.is_ident("possible_values") {
                 let value = string_value(&meta)?;
                 parsed.possible_values = value

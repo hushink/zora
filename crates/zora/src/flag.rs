@@ -8,6 +8,7 @@ pub struct Flag {
     pub(crate) required: bool,
     pub(crate) default_value: Option<OsString>,
     pub(crate) help: Option<String>,
+    pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
     pub(crate) multiple: bool,
     pub(crate) value_delimiter: Option<char>,
@@ -25,6 +26,7 @@ impl Flag {
             required: false,
             default_value: None,
             help: None,
+            hidden: false,
             deprecated: None,
             multiple: false,
             value_delimiter: None,
@@ -75,6 +77,17 @@ impl Flag {
     pub fn deprecated(mut self, message: impl Into<String>) -> Self {
         self.deprecated = Some(message.into());
         self
+    }
+
+    /// Hides the flag from help output and completion.
+    pub fn hidden(mut self) -> Self {
+        self.hidden = true;
+        self
+    }
+
+    /// Returns whether the flag is hidden from help and completion.
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     /// Returns the flag's long name.

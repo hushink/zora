@@ -114,6 +114,29 @@ struct Values {
 
 #[derive(ZoraParser)]
 #[allow(dead_code)]
+struct HiddenFlag {
+    #[zora(hidden)]
+    secret: bool,
+    visible: bool,
+}
+
+#[test]
+fn hides_flagged_fields() {
+    let command = HiddenFlag::command();
+    let secret = command
+        .flags()
+        .find(|flag| flag.name() == "secret")
+        .expect("secret flag");
+    assert!(secret.is_hidden());
+    let visible = command
+        .flags()
+        .find(|flag| flag.name() == "visible")
+        .expect("visible flag");
+    assert!(!visible.is_hidden());
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
 struct PositionalHelp {
     /// Input file to read.
     #[zora(positional)]

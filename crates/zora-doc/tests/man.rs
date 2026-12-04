@@ -34,6 +34,23 @@ fn renders_man_page_sections() {
 }
 
 #[test]
+fn omits_hidden_flags() {
+    let command = Command::new("app")
+        .flag(Flag::new("visible", ValueParser::bool()).help("Visible"))
+        .flag(
+            Flag::new("secret", ValueParser::bool())
+                .hidden()
+                .help("Secret"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render_man(&command);
+
+    assert!(text.contains("\\-\\-visible"), "{text}");
+    assert!(!text.contains("\\-\\-secret"), "{text}");
+}
+
+#[test]
 fn renders_inherited_persistent_flags() {
     let inherited = Flag::new("verbose", ValueParser::bool())
         .short('v')

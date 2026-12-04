@@ -17,7 +17,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
   persistent post-run（叶 → 根）。
 - 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、终端宽度折行。
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
-- did-you-mean 建议、deprecated 命令与 flag、hidden 命令、前缀匹配、命令分组。
+- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、前缀匹配、命令分组。
 - 可选 `async` handler，不绑定任何 runtime。
 - 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man 文档生成）与
   `zora-cli`（项目脚手架）。
@@ -132,7 +132,7 @@ async fn main() -> zora::ExitCode {
 `zora-derive` 提供 `ZoraParser`（根结构体）与 `ZoraSubcommand`（子命令枚举）。
 字段映射为 flag，`#[zora(positional)]` 标记位置参数。文档注释自动成为命令的
 `about`/`long_about` 与 flag/位置参数 help（显式属性优先）；`#[zora(skip)]` 排除字段，
-`#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
+`#[zora(hidden)]` 隐藏 flag，`#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
 `#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
 `#[zora(action_async = "path")]` 可绑定异步 handler。
 

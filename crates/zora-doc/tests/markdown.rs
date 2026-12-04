@@ -69,6 +69,23 @@ fn renders_arguments_table() {
 }
 
 #[test]
+fn omits_hidden_flags() {
+    let command = Command::new("app")
+        .flag(Flag::new("visible", ValueParser::bool()).help("Visible"))
+        .flag(
+            Flag::new("secret", ValueParser::bool())
+                .hidden()
+                .help("Secret"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("--visible"), "{text}");
+    assert!(!text.contains("--secret"), "{text}");
+}
+
+#[test]
 fn renders_positional_help() {
     let command = Command::new("app")
         .positional(Positional::new("file").help("Input file"))

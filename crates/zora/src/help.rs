@@ -211,7 +211,7 @@ impl Command {
             .flags
             .iter()
             .chain(self.persistent_flags.iter())
-            .filter(|flag| flag.deprecated.is_none())
+            .filter(|flag| flag.deprecated.is_none() && !flag.hidden)
             .collect();
         if let Some(flag) = &builtin_help {
             visible_flags.push(flag);
@@ -222,7 +222,7 @@ impl Command {
         let visible_inherited: Vec<&Flag> = inherited
             .iter()
             .copied()
-            .filter(|flag| flag.deprecated.is_none())
+            .filter(|flag| flag.deprecated.is_none() && !flag.hidden)
             .collect();
         let builtin_commands = self.builtin_command_rows();
 

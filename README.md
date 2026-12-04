@@ -20,7 +20,7 @@ cobra.
 - Automatic help with groups, aliases, examples, colors, Unicode-aware
   alignment, and terminal-width wrapping.
 - Shell completion for bash, zsh, fish, and PowerShell, with dynamic callbacks.
-- Did-you-mean suggestions, deprecated commands/flags, hidden commands,
+- Did-you-mean suggestions, deprecated commands/flags, hidden commands/flags,
   prefix matching, and command groups.
 - Opt-in `async` handlers with no runtime dependency.
 - Companion crates: `zora-derive` for derives, `zora-doc` for Markdown and man
@@ -143,8 +143,8 @@ zora does not depend on any async runtime; the caller drives the future.
 subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
 positional arguments. Doc comments become command `about`/`long_about` text and flag
 or positional help unless an explicit attribute overrides them;
-`#[zora(skip)]` excludes a field, and `#[zora(possible_values = "a,b")]`
-constrains flag or positional values. Actions can be bound directly with `#[zora(action = "path")]`;
+`#[zora(skip)]` excludes a field, `#[zora(hidden)]` hides a flag, and
+`#[zora(possible_values = "a,b")]` constrains flag or positional values. Actions can be bound directly with `#[zora(action = "path")]`;
 `#[zora(action_async = "path")]` binds async handlers when zora's `async`
 feature is enabled.
 
