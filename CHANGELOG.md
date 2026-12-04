@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `trybuild` compile-fail coverage.
 - `zora-doc`: Markdown and man page rendering plus command-tree file
   generation.
+- `zora-cli`: a `zora` binary with `new` scaffolding, embedded derive/builder
+  templates, and optional git initialization.
 - Core introspection accessors for command, flag, and positional metadata.
 - `Command::configure_subcommand` for attaching behavior to derived trees.
 

@@ -19,7 +19,8 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
 - did-you-mean 建议、deprecated 命令与 flag、hidden 命令、前缀匹配、命令分组。
 - 可选 `async` handler，不绑定任何 runtime。
-- 配套 crate：`zora-derive`（derive 宏）与 `zora-doc`（Markdown/man 文档生成）。
+- 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man 文档生成）与
+  `zora-cli`（项目脚手架）。
 - `--no-default-features` 构建时核心**零第三方依赖**。
 
 ## 快速开始
@@ -61,6 +62,19 @@ fn main() -> zora::ExitCode {
 
 `run()` 解析进程参数、按需打印 help/version、执行钩子与 action，并返回退出码
 （默认：成功 0、用法错误 2、运行时错误 1）。
+
+## 脚手架
+
+`zora-cli` 提供 `zora` 二进制，用内嵌模板创建新项目。
+
+```bash
+cargo install zora-cli
+zora new my-app
+zora new my-app --builder
+zora new my-app --git
+```
+
+默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
 
 ## Shell 补全
 
@@ -187,9 +201,11 @@ Command::new("app")
 ## 状态
 
 工作区严格 TDD。`zora` 覆盖解析、校验、help、补全、钩子、async 执行与配置；
-`zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树。
+`zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
+`zora-cli` 负责项目脚手架。
 
-后续里程碑：`zora-cli`（项目脚手架）。
+后续工作：derive 的 action 绑定与 async 宏支持，以及子命令文档合并继承
+persistent flag 等细节打磨。
 
 ## 许可证
 

@@ -23,8 +23,8 @@ cobra.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands,
   prefix matching, and command groups.
 - Opt-in `async` handlers with no runtime dependency.
-- Companion crates: `zora-derive` for derives and `zora-doc` for Markdown and
-  man page generation.
+- Companion crates: `zora-derive` for derives, `zora-doc` for Markdown and man
+  page generation, and `zora-cli` for project scaffolding.
 - Core has **zero third-party dependencies** when built with
   `--no-default-features`.
 
@@ -68,6 +68,21 @@ fn main() -> zora::ExitCode {
 `run()` parses process arguments, prints help/version when requested, runs
 hooks and the action, and returns an exit code (`0` success, `2` usage error,
 `1` runtime error by default).
+
+## Scaffolding
+
+The `zora-cli` crate provides a `zora` binary that creates a new project with
+an embedded template.
+
+```bash
+cargo install zora-cli
+zora new my-app
+zora new my-app --builder
+zora new my-app --git
+```
+
+The default template uses `zora-derive`; `--builder` generates a builder-style
+example instead.
 
 ## Shell completion
 
@@ -199,10 +214,11 @@ Command::new("app")
 
 The workspace follows TDD. `zora` covers parsing, validation, help,
 completion, hooks, async execution, and configuration. `zora-doc` generates
-Markdown and man pages, and `zora-derive` maps structs and enums onto command
-trees.
+Markdown and man pages, `zora-derive` maps structs and enums onto command
+trees, and `zora-cli` scaffolds new projects.
 
-Planned next milestone: `zora-cli` (project scaffolding).
+Planned next steps: derive action binding and async macro support, plus
+documentation polish such as inherited persistent flags on subcommand pages.
 
 ## License
 
