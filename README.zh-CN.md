@@ -167,6 +167,7 @@ fn main() -> zora::ExitCode {
 ## 文档生成
 
 `zora-doc` 渲染 Markdown 与 roff man 页面，并为可见命令树逐命令写文件。
+子命令页面会列出从祖先命令继承的 persistent flag。
 
 ```rust
 zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
@@ -206,8 +207,8 @@ Command::new("app")
 `zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
-后续工作：derive 的 async action 支持，以及子命令文档合并继承 persistent flag
-等细节打磨。
+后续工作：derive 的 async action 支持、避免同名子命令冲突的嵌套文档布局，以及
+更丰富的补全上下文。
 
 ## 许可证
 

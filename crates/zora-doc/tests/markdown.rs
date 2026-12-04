@@ -1,5 +1,5 @@
 use zora::{Command, Flag, Positional, ValueParser};
-use zora_doc::render_markdown;
+use zora_doc::{render_markdown, render_markdown_with_inherited};
 
 fn demo() -> Command {
     Command::new("app")
@@ -77,4 +77,29 @@ fn renders_flags_table() {
     assert!(text.contains("Verbose output"), "{text}");
     assert!(text.contains("`--config <config>`"), "{text}");
     assert!(text.contains("[default: config.toml]"), "{text}");
+}
+
+#[test]
+fn renders_inherited_persistent_flags() {
+    let inherited = Flag::new("verbose", ValueParser::bool())
+        .short('v')
+        .help("Verbose output");
+    let command = Command::new("serve")
+        .flag(Flag::new("port", ValueParser::u32()).help("Port"))
+        .action(|_| Ok(()));
+
+    let text = render_markdown_with_inherited(&command, &[&inherited]);
+
+    assert!(text.contains("## Flags"), "{text}");
+    assert!(text.contains("`--port <port>`"), "{text}");
+    assert!(text.contains("## Global Flags"), "{text}");
+    assert!(text.contains("`-v, --verbose`"), "{text}");
+    assert!(text.contains("Verbose output"), "{text}");
+}
+
+#[test]
+fn omits_global_flags_without_inherited_flags() {
+    let text = render_markdown_with_inherited(&demo(), &[]);
+
+    assert!(!text.contains("## Global Flags"), "{text}");
 }

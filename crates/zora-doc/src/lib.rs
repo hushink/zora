@@ -11,6 +11,12 @@ use zora::{Command, Flag, Positional};
 
 /// Renders Markdown documentation for a command.
 pub fn render_markdown(command: &Command) -> String {
+    render_markdown_with_inherited(command, &[])
+}
+
+/// Renders Markdown documentation for a command, listing persistent flags
+/// inherited from ancestor commands under a `Global Flags` section.
+pub fn render_markdown_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "# {}", command.name());
     let _ = writeln!(out);
@@ -115,11 +121,38 @@ pub fn render_markdown(command: &Command) -> String {
         let _ = writeln!(out);
     }
 
+    let inherited: Vec<&Flag> = inherited
+        .iter()
+        .copied()
+        .filter(|flag| !flag.is_deprecated())
+        .collect();
+    if !inherited.is_empty() {
+        let _ = writeln!(out, "## Global Flags");
+        let _ = writeln!(out);
+        let _ = writeln!(out, "| Flag | Description |");
+        let _ = writeln!(out, "| --- | --- |");
+        for flag in inherited {
+            let _ = writeln!(
+                out,
+                "| `{}` | {} |",
+                flag_label(flag),
+                flag_description(flag)
+            );
+        }
+        let _ = writeln!(out);
+    }
+
     out
 }
 
 /// Renders a man page for a command.
 pub fn render_man(command: &Command) -> String {
+    render_man_with_inherited(command, &[])
+}
+
+/// Renders a man page for a command, listing persistent flags inherited from
+/// ancestor commands under a `GLOBAL OPTIONS` section.
+pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
     let mut out = String::new();
     let _ = writeln!(out, ".TH {} 1", command.name().to_uppercase());
     let _ = writeln!(out, ".SH NAME");
@@ -186,6 +219,20 @@ pub fn render_man(command: &Command) -> String {
         }
     }
 
+    let inherited: Vec<&Flag> = inherited
+        .iter()
+        .copied()
+        .filter(|flag| !flag.is_deprecated())
+        .collect();
+    if !inherited.is_empty() {
+        let _ = writeln!(out, ".SH GLOBAL OPTIONS");
+        for flag in inherited {
+            let _ = writeln!(out, ".TP");
+            let _ = writeln!(out, ".B {}", roff_escape(&flag_label(flag)));
+            let _ = writeln!(out, "{}", roff_escape(&flag_description(flag)));
+        }
+    }
+
     out
 }
 
@@ -198,7 +245,7 @@ pub fn write_markdown_tree(
     fs::create_dir_all(directory)?;
 
     let mut written = Vec::new();
-    write_markdown_recursive(command, directory, &mut written)?;
+    write_markdown_recursive(command, directory, &[], &mut written)?;
     Ok(written)
 }
 
@@ -211,21 +258,24 @@ pub fn write_man_tree(
     fs::create_dir_all(directory)?;
 
     let mut written = Vec::new();
-    write_man_recursive(command, directory, &mut written)?;
+    write_man_recursive(command, directory, &[], &mut written)?;
     Ok(written)
 }
 
 fn write_markdown_recursive(
     command: &Command,
     directory: &Path,
+    inherited: &[&Flag],
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
     let path = directory.join(format!("{}.md", command.name()));
-    fs::write(&path, render_markdown(command))?;
+    fs::write(&path, render_markdown_with_inherited(command, inherited))?;
     written.push(path);
 
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
     for subcommand in visible_subcommands(command) {
-        write_markdown_recursive(subcommand, directory, written)?;
+        write_markdown_recursive(subcommand, directory, &child_inherited, written)?;
     }
     Ok(())
 }
@@ -233,14 +283,17 @@ fn write_markdown_recursive(
 fn write_man_recursive(
     command: &Command,
     directory: &Path,
+    inherited: &[&Flag],
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
     let path = directory.join(format!("{}.1", command.name()));
-    fs::write(&path, render_man(command))?;
+    fs::write(&path, render_man_with_inherited(command, inherited))?;
     written.push(path);
 
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
     for subcommand in visible_subcommands(command) {
-        write_man_recursive(subcommand, directory, written)?;
+        write_man_recursive(subcommand, directory, &child_inherited, written)?;
     }
     Ok(())
 }

@@ -178,7 +178,8 @@ fn main() -> zora::ExitCode {
 ## Documentation generation
 
 `zora-doc` renders Markdown and roff man pages and writes a tree for every
-visible command.
+visible command. Subcommand pages list persistent flags inherited from their
+ancestors.
 
 ```rust
 zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
@@ -219,8 +220,9 @@ completion, hooks, async execution, and configuration. `zora-doc` generates
 Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
-Planned next steps: async action support for derives, plus documentation
-polish such as inherited persistent flags on subcommand pages.
+Planned next steps: async action support for derives, nested documentation
+layouts that avoid same-name subcommand collisions, and richer completion
+context.
 
 ## License
 

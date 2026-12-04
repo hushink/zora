@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `possible_values` on flags and positionals.
 - `zora-doc`: Markdown and man page rendering plus command-tree file
   generation.
+- `zora-doc`: subcommand pages render inherited persistent flags under
+  `Global Flags` / `GLOBAL OPTIONS`, including flags from all ancestors.
 - `zora-cli`: a `zora` binary with `new` scaffolding, embedded derive/builder
   templates, and optional git initialization.
 - Core introspection accessors for command, flag, and positional metadata.

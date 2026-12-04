@@ -1,5 +1,5 @@
 use zora::{Command, Flag, ValueParser};
-use zora_doc::render_man;
+use zora_doc::{render_man, render_man_with_inherited};
 
 fn demo() -> Command {
     Command::new("app")
@@ -29,6 +29,20 @@ fn renders_man_page_sections() {
     assert!(text.contains(".SH DESCRIPTION"), "{text}");
     assert!(text.contains(".SH COMMANDS"), "{text}");
     assert!(text.contains(".SH OPTIONS"), "{text}");
+    assert!(text.contains(".B \\-v, \\-\\-verbose"), "{text}");
+    assert!(text.contains("Verbose output"), "{text}");
+}
+
+#[test]
+fn renders_inherited_persistent_flags() {
+    let inherited = Flag::new("verbose", ValueParser::bool())
+        .short('v')
+        .help("Verbose output");
+    let command = Command::new("serve").action(|_| Ok(()));
+
+    let text = render_man_with_inherited(&command, &[&inherited]);
+
+    assert!(text.contains(".SH GLOBAL OPTIONS"), "{text}");
     assert!(text.contains(".B \\-v, \\-\\-verbose"), "{text}");
     assert!(text.contains("Verbose output"), "{text}");
 }
