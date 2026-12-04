@@ -154,6 +154,25 @@ fn accepts_constraints_referencing_inherited_persistent_flags() {
 }
 
 #[test]
+fn rejects_default_value_outside_possible_values() {
+    let err = Command::new("app")
+        .flag(
+            Flag::new("format", ValueParser::string())
+                .possible_values(["json", "yaml"])
+                .default_value("xml"),
+        )
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string()
+            .contains("default value for '--format' is not one of the possible values"),
+        "{err}"
+    );
+}
+
+#[test]
 fn rejects_empty_constraint_group() {
     let err = Command::new("app")
         .required_together(Vec::<String>::new())

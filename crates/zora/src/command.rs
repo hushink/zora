@@ -841,6 +841,21 @@ impl Command {
                     format!("invalid default value for '--{}'", flag.name),
                 ));
             }
+            if let Some(default) = &flag.default_value
+                && !flag.possible_values.is_empty()
+                && !flag
+                    .possible_values
+                    .iter()
+                    .any(|allowed| allowed.as_str() == &*default.to_string_lossy())
+            {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "default value for '--{}' is not one of the possible values",
+                        flag.name
+                    ),
+                ));
+            }
             for inherited_flag in inherited {
                 if flag.name == inherited_flag.name {
                     return Err(BuildError::new(
