@@ -1,0 +1,125 @@
+use std::fs;
+use std::process::{Command, Output};
+
+use tempfile::tempdir;
+
+fn zora() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_zora"))
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+#[test]
+fn prints_help_without_arguments() {
+    let output = zora().output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = stdout(&output);
+    assert!(
+        stdout.contains("Scaffold zora command-line applications"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Usage:"), "{stdout}");
+    assert!(stdout.contains("new"), "{stdout}");
+}
+
+#[test]
+fn prints_version() {
+    let output = zora().arg("--version").output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = stdout(&output);
+    assert!(stdout.contains(env!("CARGO_PKG_VERSION")), "{stdout}");
+}
+
+#[test]
+fn help_subcommand_describes_new() {
+    let output = zora().args(["help", "new"]).output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = stdout(&output);
+    assert!(stdout.contains("Create a new zora project"), "{stdout}");
+    assert!(stdout.contains("--builder"), "{stdout}");
+    assert!(stdout.contains("--git"), "{stdout}");
+}
+
+#[test]
+fn scaffolds_project_in_current_directory() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "demo-app"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(directory.path().join("demo-app/src/main.rs").exists());
+    assert!(stdout(&output).contains("Created project at"));
+}
+
+#[test]
+fn scaffolds_builder_project() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "builder-app", "--builder"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let main = fs::read_to_string(directory.path().join("builder-app/src/main.rs")).unwrap();
+    assert!(main.contains("Command::new"), "{main}");
+    assert!(!main.contains("ZoraParser"), "{main}");
+}
+
+#[test]
+fn missing_project_name_is_a_usage_error() {
+    let output = zora().arg("new").output().unwrap();
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let stderr = stderr(&output);
+    assert!(stderr.contains("required argument '<name>'"), "{stderr}");
+    assert!(stderr.contains("Usage:"), "{stderr}");
+}
+
+#[test]
+fn existing_project_directory_is_a_runtime_error() {
+    let directory = tempdir().unwrap();
+    fs::create_dir(directory.path().join("demo")).unwrap();
+
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "demo"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("already exists"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn invalid_project_name_is_a_runtime_error() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "../evil"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("invalid project name"),
+        "{}",
+        stderr(&output)
+    );
+}
