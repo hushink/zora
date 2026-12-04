@@ -798,6 +798,18 @@ impl Command {
             if flag.name.is_empty() {
                 return Err(BuildError::new(path, "flag name cannot be empty"));
             }
+            if flag.name.contains('=') {
+                return Err(BuildError::new(
+                    path,
+                    format!("flag name '{}' cannot contain '='", flag.name),
+                ));
+            }
+            if flag.name.chars().any(char::is_whitespace) {
+                return Err(BuildError::new(
+                    path,
+                    format!("flag name '{}' cannot contain whitespace", flag.name),
+                ));
+            }
             if self.help_flag_enabled && flag.name == "help" {
                 return Err(BuildError::new(
                     path,

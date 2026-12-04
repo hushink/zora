@@ -251,6 +251,31 @@ fn rejects_empty_flag_name() {
 }
 
 #[test]
+fn rejects_flag_names_with_equals_signs() {
+    let err = Command::new("app")
+        .flag(bool_flag("mode=fast"))
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(err.to_string().contains("cannot contain '='"), "{err}");
+}
+
+#[test]
+fn rejects_flag_names_with_whitespace() {
+    let err = Command::new("app")
+        .flag(bool_flag("bad name"))
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("cannot contain whitespace"),
+        "{err}"
+    );
+}
+
+#[test]
 fn rejects_empty_positional_name() {
     let err = Command::new("app")
         .positional(Positional::new(""))
