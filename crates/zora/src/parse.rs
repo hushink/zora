@@ -1,0 +1,620 @@
+use std::collections::HashMap;
+use std::ffi::OsString;
+
+use crate::matches::{ParsedValue, ValueSource};
+use crate::{Command, Error, Flag, Invocation, Matches, UsageError};
+
+/// The result of parsing command-line arguments.
+#[derive(Debug)]
+pub enum Parsed {
+    /// A command was selected and is ready to execute.
+    Run(Invocation),
+    /// Help was requested for the command at this path.
+    Help {
+        /// The command path from the root command to the command help was
+        /// requested for.
+        path: Vec<String>,
+    },
+    /// Version information was requested.
+    Version,
+    /// Completion protocol output was requested.
+    Complete(crate::CompletionResult),
+    /// A shell completion script was requested.
+    CompletionScript {
+        /// The target shell.
+        shell: crate::Shell,
+        /// Whether descriptions should be omitted from the script.
+        no_descriptions: bool,
+    },
+    /// Help for the built-in `completion` subcommand was requested.
+    CompletionHelp,
+}
+
+impl Command {
+    /// Parses command-line arguments.
+    ///
+    /// The first item is treated as the program name and is ignored.
+    pub fn try_parse_from<'a, I, S>(&'a self, args: I) -> std::result::Result<Parsed, Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<OsString>,
+    {
+        self.validate().map_err(Error::Build)?;
+
+        let mut argv: Vec<OsString> = args.into_iter().map(Into::into).collect();
+        if !argv.is_empty() {
+            argv.remove(0);
+        }
+        if argv.first().and_then(|arg| arg.to_str()) == Some("__complete") {
+            let tokens = argv.split_off(1);
+            return Ok(Parsed::Complete(self.complete_from(tokens)));
+        }
+        let mut argv = argv.into_iter();
+
+        let mut current: &'a Command = self;
+        let mut path: Vec<String> = vec![self.name.clone()];
+        let mut inherited: Vec<&'a Flag> = Vec::new();
+        let mut flag_values: HashMap<String, Vec<ParsedValue>> = HashMap::new();
+        let mut positional_tokens: Vec<OsString> = Vec::new();
+        let mut warnings: Vec<String> = Vec::new();
+        let mut after_terminator = false;
+
+        while let Some(token) = argv.next() {
+            if after_terminator {
+                positional_tokens.push(token);
+                continue;
+            }
+
+            let Some(text) = token.to_str() else {
+                positional_tokens.push(token);
+                continue;
+            };
+
+            if text == "--" {
+                after_terminator = true;
+            } else if let Some(long) = text.strip_prefix("--") {
+                let (name, inline_value) = match long.split_once('=') {
+                    Some((name, value)) => (name, Some(OsString::from(value))),
+                    None => (long, None),
+                };
+                if name == "help"
+                    && current.help_flag_enabled
+                    && find_flag(current, &inherited, "help").is_none()
+                {
+                    return Ok(Parsed::Help { path });
+                }
+                if name == "version"
+                    && path.len() == 1
+                    && current.version_flag_enabled
+                    && self.version.is_some()
+                    && find_flag(current, &inherited, "version").is_none()
+                {
+                    return Ok(Parsed::Version);
+                }
+                let flag = find_flag(current, &inherited, name)
+                    .ok_or_else(|| unknown_flag(name, current, &inherited))
+                    .map_err(|error| attach_path(error, &path))?;
+                let raw = if flag.parser.takes_value {
+                    match inline_value {
+                        Some(value) => value,
+                        None => argv
+                            .next()
+                            .ok_or_else(|| missing_value(flag))
+                            .map_err(|error| attach_path(error, &path))?,
+                    }
+                } else {
+                    inline_value.unwrap_or_else(|| OsString::from("true"))
+                };
+                insert_flag_value(&mut flag_values, flag, raw, ValueSource::CommandLine)
+                    .map_err(|error| attach_path(error, &path))?;
+            } else if text.starts_with('-') && text.len() > 1 {
+                if text == "-h"
+                    && current.help_flag_enabled
+                    && find_shorthand(current, &inherited, 'h').is_none()
+                {
+                    return Ok(Parsed::Help { path });
+                }
+                if text == "-V"
+                    && path.len() == 1
+                    && current.version_flag_enabled
+                    && self.version.is_some()
+                    && find_shorthand(current, &inherited, 'V').is_none()
+                {
+                    return Ok(Parsed::Version);
+                }
+                let first = text[1..].chars().next().expect("checked length");
+                if looks_like_negative_number(text)
+                    && find_shorthand(current, &inherited, first).is_none()
+                {
+                    positional_tokens.push(token);
+                } else {
+                    parse_shorthands(text, current, &inherited, &mut argv, &mut flag_values)
+                        .map_err(|error| attach_path(error, &path))?;
+                }
+            } else {
+                if positional_tokens.is_empty()
+                    && text == "help"
+                    && current.help_command_enabled
+                    && !current.subcommands.is_empty()
+                    && !current.subcommands.iter().any(|command| {
+                        command.name == "help"
+                            || command.aliases.iter().any(|alias| alias == "help")
+                    })
+                {
+                    let mut help_path = path.clone();
+                    let mut node: &'a Command = current;
+                    for next in argv.by_ref() {
+                        let Some(next_text) = next.to_str() else {
+                            return Err(usage_at(&path, "help target is not valid UTF-8"));
+                        };
+                        let Some(subcommand) = find_subcommand(node, next_text) else {
+                            return Err(attach_path(unknown_command(next_text, node), &path));
+                        };
+                        help_path.push(subcommand.name.clone());
+                        node = subcommand;
+                    }
+                    return Ok(Parsed::Help { path: help_path });
+                }
+                if positional_tokens.is_empty()
+                    && path.len() == 1
+                    && self.completion_command_enabled
+                    && text == "completion"
+                    && !current.subcommands.iter().any(|command| {
+                        command.name == "completion"
+                            || command.aliases.iter().any(|alias| alias == "completion")
+                    })
+                {
+                    let mut shell = None;
+                    let mut no_descriptions = false;
+                    for next in argv.by_ref() {
+                        let Some(next_text) = next.to_str() else {
+                            return Err(usage_at(&path, "completion shell is not valid UTF-8"));
+                        };
+                        if next_text == "--help" || next_text == "-h" {
+                            return Ok(Parsed::CompletionHelp);
+                        } else if next_text == "--no-descriptions" {
+                            no_descriptions = true;
+                        } else if let Some(parsed) = crate::Shell::from_name(next_text) {
+                            if shell.replace(parsed).is_some() {
+                                return Err(usage_at(
+                                    &path,
+                                    format!("unexpected argument '{next_text}'"),
+                                ));
+                            }
+                        } else if next_text.starts_with('-') {
+                            return Err(usage_at(&path, format!("unknown flag '{next_text}'")));
+                        } else {
+                            return Err(usage_at(
+                                &path,
+                                format!("unsupported shell '{next_text}'"),
+                            ));
+                        }
+                    }
+                    let Some(shell) = shell else {
+                        return Err(usage_at(
+                            &path,
+                            "the completion command requires a shell name (bash, zsh, fish, or powershell)",
+                        ));
+                    };
+                    return Ok(Parsed::CompletionScript {
+                        shell,
+                        no_descriptions,
+                    });
+                }
+                if positional_tokens.is_empty()
+                    && let Some(subcommand) = find_subcommand(current, text)
+                {
+                    path.push(subcommand.name.clone());
+                    inherited.extend(current.persistent_flags.iter());
+                    current = subcommand;
+                    continue;
+                }
+                if positional_tokens.is_empty() && current.prefix_matching {
+                    let candidates: Vec<&'a Command> = current
+                        .subcommands
+                        .iter()
+                        .filter(|command| {
+                            !command.hidden
+                                && command.deprecated.is_none()
+                                && command.name.starts_with(text)
+                        })
+                        .collect();
+                    match candidates.as_slice() {
+                        [single] => {
+                            let single = *single;
+                            path.push(single.name.clone());
+                            inherited.extend(current.persistent_flags.iter());
+                            current = single;
+                            continue;
+                        }
+                        [] => {}
+                        many => {
+                            let names = many
+                                .iter()
+                                .map(|command| command.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            return Err(usage_at(
+                                &path,
+                                format!("ambiguous command '{text}' (could be {names})"),
+                            ));
+                        }
+                    }
+                }
+                if positional_tokens.is_empty()
+                    && !current.subcommands.is_empty()
+                    && !current.is_runnable()
+                {
+                    return Err(attach_path(unknown_command(text, current), &path));
+                }
+                positional_tokens.push(token);
+            }
+        }
+
+        let strict = current.args_validator.is_none();
+        if let Some(validator) = &current.args_validator {
+            validator(&positional_tokens).map_err(|message| usage_at(&path, message))?;
+        }
+
+        let mut rest: &[OsString] = positional_tokens.as_slice();
+        let mut positionals: HashMap<String, Vec<OsString>> = HashMap::new();
+        for positional in &current.positionals {
+            let max = positional.max.unwrap_or(rest.len());
+            let take = rest.len().min(max);
+            let (taken, remaining) = rest.split_at(take);
+            rest = remaining;
+            if strict && taken.len() < positional.min {
+                return Err(usage_at(
+                    &path,
+                    format!(
+                        "the required argument '<{}>' was not provided",
+                        positional.name
+                    ),
+                ));
+            }
+            positionals.insert(positional.name.clone(), taken.to_vec());
+        }
+        if strict {
+            if let Some(extra) = rest.first() {
+                return Err(usage_at(
+                    &path,
+                    format!("unexpected argument '{}'", extra.to_string_lossy()),
+                ));
+            }
+            for positional in &current.positionals {
+                if positional.possible_values.is_empty() {
+                    continue;
+                }
+                for value in positionals.get(&positional.name).into_iter().flatten() {
+                    let text = value.to_string_lossy();
+                    if !positional
+                        .possible_values
+                        .iter()
+                        .any(|allowed| allowed == text.as_ref())
+                    {
+                        return Err(usage_at(
+                            &path,
+                            format!(
+                                "invalid value '{}' for '<{}>', expected one of: {}",
+                                text,
+                                positional.name,
+                                positional.possible_values.join(", ")
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+
+        let visible_flags: Vec<&Flag> = current
+            .flags
+            .iter()
+            .chain(current.persistent_flags.iter())
+            .chain(inherited.iter().copied())
+            .collect();
+        for flag in visible_flags {
+            if flag_values.contains_key(&flag.name) {
+                if let Some(message) = &flag.deprecated
+                    && flag_values[&flag.name]
+                        .iter()
+                        .any(|parsed| parsed.source == ValueSource::CommandLine)
+                {
+                    warnings.push(format!(
+                        "warning: flag '--{}' is deprecated: {message}",
+                        flag.name
+                    ));
+                }
+                continue;
+            }
+            if flag.required {
+                return Err(usage_at(
+                    &path,
+                    format!("the required flag '--{}' was not provided", flag.name),
+                ));
+            }
+            if let Some(default) = &flag.default_value {
+                let parsed = (flag.parser.parse)(default).map_err(|message| {
+                    usage_at(
+                        &path,
+                        format!("invalid default value for '--{}': {message}", flag.name),
+                    )
+                })?;
+                flag_values.insert(
+                    flag.name.clone(),
+                    vec![ParsedValue {
+                        raw: default.clone(),
+                        value: parsed,
+                        source: ValueSource::Default,
+                    }],
+                );
+            }
+        }
+
+        check_flag_constraints(current, &flag_values).map_err(|error| attach_path(error, &path))?;
+
+        if let Some(message) = &current.deprecated {
+            warnings.push(format!(
+                "warning: command '{}' is deprecated: {message}",
+                current.name
+            ));
+        }
+
+        let matches = Matches {
+            flags: flag_values,
+            positionals,
+        };
+        if !current.is_runnable() {
+            return Ok(Parsed::Help { path });
+        }
+        Ok(Parsed::Run(Invocation::new(path, matches, warnings)))
+    }
+}
+
+fn check_flag_constraints(
+    current: &Command,
+    values: &HashMap<String, Vec<ParsedValue>>,
+) -> std::result::Result<(), Error> {
+    for group in &current.required_together {
+        let provided = provided_count(values, group);
+        if provided > 0 && provided < group.len() {
+            return Err(usage(format!(
+                "the flags {} must be used together",
+                format_flag_names(group)
+            )));
+        }
+    }
+
+    for group in &current.one_required {
+        if provided_count(values, group) == 0 {
+            return Err(usage(format!(
+                "one of the flags {} is required",
+                format_flag_names(group)
+            )));
+        }
+    }
+
+    for group in &current.mutually_exclusive {
+        if provided_count(values, group) > 1 {
+            return Err(usage(format!(
+                "the flags {} cannot be used together",
+                format_flag_names(group)
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+fn provided_count(values: &HashMap<String, Vec<ParsedValue>>, group: &[String]) -> usize {
+    group
+        .iter()
+        .filter(|name| {
+            values.get(*name).is_some_and(|parsed| {
+                parsed
+                    .iter()
+                    .any(|value| value.source == ValueSource::CommandLine)
+            })
+        })
+        .count()
+}
+
+fn format_flag_names(names: &[String]) -> String {
+    names
+        .iter()
+        .map(|name| format!("'--{name}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn find_subcommand<'a>(current: &'a Command, name: &str) -> Option<&'a Command> {
+    current
+        .subcommands
+        .iter()
+        .find(|command| command.name == name || command.aliases.iter().any(|alias| alias == name))
+}
+
+fn unknown_command(text: &str, current: &Command) -> Error {
+    let mut message = format!("unknown command '{text}'");
+    let mut candidates = Vec::new();
+    for subcommand in &current.subcommands {
+        if subcommand.hidden || subcommand.deprecated.is_some() {
+            continue;
+        }
+        candidates.push((subcommand.name.clone(), subcommand.name.clone()));
+        for alias in &subcommand.aliases {
+            candidates.push((alias.clone(), subcommand.name.clone()));
+        }
+        for spelling in &subcommand.suggest_for {
+            candidates.push((spelling.clone(), subcommand.name.clone()));
+        }
+    }
+    if let Some(suggestion) = crate::suggest::best(
+        text,
+        &candidates,
+        current.suggestions,
+        current.suggestions_min_distance,
+    ) {
+        message.push_str(&format!("\ntip: did you mean '{suggestion}'?"));
+    }
+    usage(message)
+}
+
+fn unknown_flag(name: &str, current: &Command, inherited: &[&Flag]) -> Error {
+    let mut message = format!("unknown flag '--{name}'");
+    let candidates: Vec<(String, String)> = current
+        .flags
+        .iter()
+        .chain(current.persistent_flags.iter())
+        .chain(inherited.iter().copied())
+        .filter(|flag| flag.deprecated.is_none())
+        .map(|flag| (flag.name.clone(), format!("--{}", flag.name)))
+        .collect();
+    if let Some(suggestion) = crate::suggest::best(
+        name,
+        &candidates,
+        current.suggestions,
+        current.suggestions_min_distance,
+    ) {
+        message.push_str(&format!("\ntip: did you mean '{suggestion}'?"));
+    }
+    usage(message)
+}
+
+fn find_flag<'a>(current: &'a Command, inherited: &[&'a Flag], name: &str) -> Option<&'a Flag> {
+    current
+        .flags
+        .iter()
+        .chain(current.persistent_flags.iter())
+        .chain(inherited.iter().copied())
+        .find(|flag| flag.name.as_str() == name)
+}
+
+fn find_shorthand<'a>(
+    current: &'a Command,
+    inherited: &[&'a Flag],
+    short: char,
+) -> Option<&'a Flag> {
+    current
+        .flags
+        .iter()
+        .chain(current.persistent_flags.iter())
+        .chain(inherited.iter().copied())
+        .find(|flag| flag.short == Some(short))
+}
+
+fn parse_shorthands<'a, I>(
+    text: &str,
+    current: &'a Command,
+    inherited: &[&'a Flag],
+    argv: &mut I,
+    values: &mut HashMap<String, Vec<ParsedValue>>,
+) -> std::result::Result<(), Error>
+where
+    I: Iterator<Item = OsString>,
+{
+    let body = &text[1..];
+    for (index, short) in body.char_indices() {
+        let flag = find_shorthand(current, inherited, short)
+            .ok_or_else(|| usage(format!("unknown shorthand flag '-{short}'")))?;
+        if flag.parser.takes_value {
+            let rest = &body[index + short.len_utf8()..];
+            let raw = if let Some(value) = rest.strip_prefix('=') {
+                OsString::from(value)
+            } else if !rest.is_empty() {
+                OsString::from(rest)
+            } else {
+                argv.next().ok_or_else(|| missing_value(flag))?
+            };
+            insert_flag_value(values, flag, raw, ValueSource::CommandLine)?;
+            return Ok(());
+        }
+        insert_flag_value(
+            values,
+            flag,
+            OsString::from("true"),
+            ValueSource::CommandLine,
+        )?;
+    }
+    Ok(())
+}
+
+fn insert_flag_value(
+    values: &mut HashMap<String, Vec<ParsedValue>>,
+    flag: &Flag,
+    raw: OsString,
+    source: ValueSource,
+) -> std::result::Result<(), Error> {
+    let parts: Vec<OsString> = match (flag.value_delimiter, raw.to_str()) {
+        (Some(delimiter), Some(text)) => text.split(delimiter).map(OsString::from).collect(),
+        _ => vec![raw],
+    };
+    for part in parts {
+        insert_one_flag_value(values, flag, part, source)?;
+    }
+    Ok(())
+}
+
+fn insert_one_flag_value(
+    values: &mut HashMap<String, Vec<ParsedValue>>,
+    flag: &Flag,
+    raw: OsString,
+    source: ValueSource,
+) -> std::result::Result<(), Error> {
+    if !flag.possible_values.is_empty() {
+        let text = raw.to_string_lossy();
+        if !flag
+            .possible_values
+            .iter()
+            .any(|allowed| allowed == text.as_ref())
+        {
+            return Err(usage(format!(
+                "invalid value '{}' for '--{}', expected one of: {}",
+                text,
+                flag.name,
+                flag.possible_values.join(", ")
+            )));
+        }
+    }
+    let parsed = (flag.parser.parse)(&raw).map_err(|message| {
+        usage(format!(
+            "invalid value '{}' for '--{}': {message}",
+            raw.to_string_lossy(),
+            flag.name
+        ))
+    })?;
+    values
+        .entry(flag.name.clone())
+        .or_default()
+        .push(ParsedValue {
+            raw,
+            value: parsed,
+            source,
+        });
+    Ok(())
+}
+
+fn missing_value(flag: &Flag) -> Error {
+    usage(format!("the flag '--{}' requires a value", flag.name))
+}
+
+fn looks_like_negative_number(text: &str) -> bool {
+    text.strip_prefix('-').is_some_and(|rest| {
+        rest.chars().any(|c| c.is_ascii_digit())
+            && rest.chars().all(|c| c.is_ascii_digit() || c == '.')
+    })
+}
+
+fn usage(message: impl Into<String>) -> Error {
+    Error::Usage(UsageError::new(message))
+}
+
+fn usage_at(path: &[String], message: impl Into<String>) -> Error {
+    Error::Usage(UsageError::new(message).with_path(path))
+}
+
+fn attach_path(error: Error, path: &[String]) -> Error {
+    match error {
+        Error::Usage(usage) => Error::Usage(usage.with_path(path)),
+        other => other,
+    }
+}

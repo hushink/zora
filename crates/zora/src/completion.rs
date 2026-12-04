@@ -1,0 +1,507 @@
+use std::ffi::OsString;
+use std::io::{self, Write};
+
+use crate::{Command, Flag};
+
+/// A completion candidate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    value: String,
+    description: Option<String>,
+}
+
+impl Candidate {
+    /// Creates a candidate with no description.
+    pub fn new(value: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            description: None,
+        }
+    }
+
+    /// Creates a candidate with a description.
+    pub fn with_description(value: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            description: Some(description.into()),
+        }
+    }
+
+    /// Returns the completion value.
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
+    /// Returns the optional description.
+    pub fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
+}
+
+/// How the shell should treat the completion candidates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Directive {
+    /// Allow the shell's default completion, usually file completion.
+    Default,
+    /// Do not fall back to file completion.
+    NoFileComp,
+    /// Do not append a space after a completion.
+    NoSpace,
+    /// Keep the candidate order.
+    KeepOrder,
+    /// Treat completion as failed with a message.
+    Error(String),
+}
+
+impl Directive {
+    fn as_protocol(&self) -> String {
+        match self {
+            Self::Default => ":default".to_owned(),
+            Self::NoFileComp => ":nofilecomp".to_owned(),
+            Self::NoSpace => ":nospace".to_owned(),
+            Self::KeepOrder => ":keeporder".to_owned(),
+            Self::Error(message) => format!(":error {message}"),
+        }
+    }
+}
+
+/// The result of a completion request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletionResult {
+    candidates: Vec<Candidate>,
+    directive: Directive,
+}
+
+impl CompletionResult {
+    /// Builds a completion result.
+    pub fn new(candidates: Vec<Candidate>, directive: Directive) -> Self {
+        Self {
+            candidates,
+            directive,
+        }
+    }
+
+    /// Returns the completion candidates.
+    pub fn candidates(&self) -> &[Candidate] {
+        &self.candidates
+    }
+
+    /// Returns the directive for the shell.
+    pub fn directive(&self) -> &Directive {
+        &self.directive
+    }
+
+    /// Renders the protocol representation to `writer`.
+    pub fn render_to(&self, writer: &mut dyn Write) -> io::Result<()> {
+        for candidate in &self.candidates {
+            match &candidate.description {
+                Some(description) if !description.is_empty() => {
+                    writeln!(writer, "{}\t{}", candidate.value, description)?;
+                }
+                _ => writeln!(writer, "{}", candidate.value)?,
+            }
+        }
+        writeln!(writer, "{}", self.directive.as_protocol())?;
+        Ok(())
+    }
+}
+
+impl From<Vec<Candidate>> for CompletionResult {
+    fn from(candidates: Vec<Candidate>) -> Self {
+        Self::new(candidates, Directive::Default)
+    }
+}
+
+/// The context passed to dynamic completion callbacks.
+pub struct CompletionCtx<'a> {
+    pub(crate) command_path: &'a [String],
+    pub(crate) partial: &'a str,
+    pub(crate) prior_args: &'a [OsString],
+}
+
+impl CompletionCtx<'_> {
+    /// Returns the command path from the root command to the target command.
+    pub fn command_path(&self) -> &[String] {
+        self.command_path
+    }
+
+    /// Returns the partial token being completed.
+    pub fn partial(&self) -> &str {
+        self.partial
+    }
+
+    /// Returns the command-line tokens before the partial token.
+    pub fn prior_args(&self) -> &[OsString] {
+        self.prior_args
+    }
+}
+
+pub(crate) type CompleteFn = Box<dyn for<'a, 'b> Fn(&'b CompletionCtx<'a>) -> CompletionResult>;
+
+/// A supported completion shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shell {
+    /// Bash.
+    Bash,
+    /// Zsh.
+    Zsh,
+    /// Fish.
+    Fish,
+    /// PowerShell.
+    PowerShell,
+}
+
+impl Shell {
+    /// Parses a shell name, case-insensitively.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "bash" => Some(Self::Bash),
+            "zsh" => Some(Self::Zsh),
+            "fish" => Some(Self::Fish),
+            "powershell" => Some(Self::PowerShell),
+            _ => None,
+        }
+    }
+
+    /// Returns the canonical shell name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bash => "bash",
+            Self::Zsh => "zsh",
+            Self::Fish => "fish",
+            Self::PowerShell => "powershell",
+        }
+    }
+}
+
+impl Command {
+    /// Renders help for the built-in `completion` subcommand to `writer`.
+    pub fn render_completion_help_to(&self, writer: &mut dyn Write) -> io::Result<()> {
+        let bin = self.bin_name.as_deref().unwrap_or(&self.name);
+        writeln!(writer, "Generate shell completion scripts.")?;
+        writeln!(writer)?;
+        writeln!(writer, "Usage:")?;
+        writeln!(writer, "  {bin} completion <shell> [--no-descriptions]")?;
+        writeln!(writer)?;
+        writeln!(writer, "Shells:")?;
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
+            writeln!(writer, "  {}", shell.name())?;
+        }
+        Ok(())
+    }
+
+    /// Renders a completion script for `shell` to `writer`.
+    pub fn render_completion_script_to(
+        &self,
+        shell: Shell,
+        no_descriptions: bool,
+        writer: &mut dyn Write,
+    ) -> io::Result<()> {
+        let bin = self.bin_name.as_deref().unwrap_or(&self.name);
+        let script = match shell {
+            Shell::Bash => bash_script(bin),
+            Shell::Zsh => zsh_script(bin),
+            Shell::Fish => fish_script(bin),
+            Shell::PowerShell => powershell_script(bin, no_descriptions),
+        };
+        writer.write_all(script.as_bytes())
+    }
+}
+
+const BASH_SCRIPT: &str = r#"_ZORA_FUNC_() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    local -a args
+    args=("${COMP_WORDS[@]:1:COMP_CWORD-1}" "$cur")
+    local out line
+    local -a candidates
+    out=$(command "_ZORA_BIN_" __complete "${args[@]}" 2>/dev/null)
+    while IFS= read -r line; do
+        case "$line" in
+            :*) ;;
+            *) candidates+=("${line%%$'\t'*}") ;;
+        esac
+    done <<< "$out"
+    COMPREPLY=($(compgen -W "${candidates[*]}" -- "$cur"))
+}
+complete -F _ZORA_FUNC_ _ZORA_BIN_
+"#;
+
+const ZSH_SCRIPT: &str = r#"_ZORA_FUNC_() {
+    local -a args candidates
+    local out line
+    args=("${words[@]:1:CURRENT-2}" "${words[CURRENT]}")
+    out=$("_ZORA_BIN_" __complete "${args[@]}" 2>/dev/null)
+    while IFS= read -r line; do
+        case "$line" in
+            :*) ;;
+            *) candidates+=("${line%%$'\t'*}") ;;
+        esac
+    done <<< "$out"
+    compadd -- "${candidates[@]}"
+}
+compdef _ZORA_FUNC_ _ZORA_BIN_
+"#;
+
+const FISH_SCRIPT: &str = r#"function _ZORA_FUNC_
+    set -l tokens (commandline -opc)
+    set -l current (commandline -ct)
+    set -l args $tokens[2..-1] $current
+    for line in ("_ZORA_BIN_" __complete $args 2>/dev/null)
+        if string match -q ':*' -- $line
+            continue
+        end
+        printf '%s\n' (string split -m1 \t -- $line)[1]
+    end
+end
+complete -c _ZORA_BIN_ -f -a '(_ZORA_FUNC_)'
+"#;
+
+const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandName '_ZORA_BIN_' -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $elements = $commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.ToString() }
+    $out = & '_ZORA_BIN_' __complete @elements $wordToComplete 2>$null
+    foreach ($line in $out) {
+        if ($line.StartsWith(':')) { continue }
+        $parts = $line -split "`t", 2
+        $description = _ZORA_DESC_
+        [System.Management.Automation.CompletionResult]::new($parts[0], $parts[0], 'ParameterValue', $description)
+    }
+}
+"#;
+
+fn bash_script(bin: &str) -> String {
+    let function = completion_function(bin);
+    BASH_SCRIPT
+        .replace("_ZORA_FUNC_", &function)
+        .replace("_ZORA_BIN_", bin)
+}
+
+fn zsh_script(bin: &str) -> String {
+    let function = completion_function(bin);
+    ZSH_SCRIPT
+        .replace("_ZORA_FUNC_", &function)
+        .replace("_ZORA_BIN_", bin)
+}
+
+fn fish_script(bin: &str) -> String {
+    let function = completion_function(bin);
+    FISH_SCRIPT
+        .replace("_ZORA_FUNC_", &function)
+        .replace("_ZORA_BIN_", bin)
+}
+
+fn powershell_script(bin: &str, no_descriptions: bool) -> String {
+    let description = if no_descriptions {
+        "''"
+    } else {
+        "$(if ($parts.Length -gt 1) { $parts[1] } else { '' })"
+    };
+    POWERSHELL_SCRIPT
+        .replace("_ZORA_DESC_", description)
+        .replace("_ZORA_BIN_", bin)
+}
+
+fn completion_function(bin: &str) -> String {
+    let sanitized: String = bin
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("_zora_{sanitized}_complete")
+}
+
+impl Command {
+    /// Produces completion candidates for the given command-line tokens.
+    ///
+    /// The tokens exclude the program name and the internal `__complete`
+    /// marker. The last token is treated as the possibly empty partial token
+    /// being completed.
+    pub fn complete_from<'a, I>(&'a self, args: I) -> CompletionResult
+    where
+        I: IntoIterator<Item = OsString>,
+    {
+        let mut tokens: Vec<OsString> = args.into_iter().collect();
+        let partial = tokens.pop().unwrap_or_default();
+        let partial = partial.to_string_lossy().into_owned();
+
+        let mut current: &'a Command = self;
+        let mut inherited: Vec<&'a Flag> = Vec::new();
+        let mut path: Vec<String> = vec![self.name.clone()];
+        let mut positional_count = 0usize;
+        let mut after_terminator = false;
+        let mut pending_flag: Option<&'a Flag> = None;
+
+        for token in &tokens {
+            if pending_flag.take().is_some() {
+                continue;
+            }
+            if after_terminator {
+                positional_count += 1;
+                continue;
+            }
+            let Some(text) = token.to_str() else {
+                positional_count += 1;
+                continue;
+            };
+
+            if text == "--" {
+                after_terminator = true;
+                continue;
+            }
+
+            if let Some(long) = text.strip_prefix("--") {
+                let (name, inline) = match long.split_once('=') {
+                    Some((name, value)) => (name, Some(value)),
+                    None => (long, None),
+                };
+                if let Some(flag) = all_flags(current, &inherited)
+                    .into_iter()
+                    .find(|flag| flag.name == name)
+                    && flag.parser.takes_value
+                    && inline.is_none()
+                {
+                    pending_flag = Some(flag);
+                }
+                continue;
+            }
+
+            if text.starts_with('-') && text.len() > 1 {
+                let body = &text[1..];
+                for (index, short) in body.char_indices() {
+                    if let Some(flag) = all_flags(current, &inherited)
+                        .into_iter()
+                        .find(|flag| flag.short == Some(short))
+                        && flag.parser.takes_value
+                    {
+                        let rest = &body[index + short.len_utf8()..];
+                        if rest.is_empty() {
+                            pending_flag = Some(flag);
+                        }
+                        break;
+                    }
+                }
+                continue;
+            }
+
+            if positional_count == 0
+                && let Some(subcommand) = find_subcommand(current, text)
+            {
+                inherited.extend(current.persistent_flags.iter());
+                path.push(subcommand.name.clone());
+                current = subcommand;
+                continue;
+            }
+            positional_count += 1;
+        }
+
+        let context = CompletionCtx {
+            command_path: &path,
+            partial: &partial,
+            prior_args: &tokens,
+        };
+
+        if let Some(flag) = pending_flag {
+            return match &flag.complete_values {
+                Some(complete) => complete(&context),
+                None => CompletionResult::new(Vec::new(), Directive::Default),
+            };
+        }
+
+        if !after_terminator && partial.starts_with("--") {
+            let candidates = all_flags(current, &inherited)
+                .into_iter()
+                .filter(|flag| flag.deprecated.is_none())
+                .map(|flag| {
+                    Candidate::with_description(
+                        format!("--{}", flag.name),
+                        flag.help.clone().unwrap_or_default(),
+                    )
+                })
+                .filter(|candidate| candidate.value.starts_with(&partial))
+                .collect();
+            return CompletionResult::new(candidates, Directive::Default);
+        }
+
+        if !after_terminator && partial.starts_with('-') && !partial.starts_with("--") {
+            let mut candidates = Vec::new();
+            for flag in all_flags(current, &inherited) {
+                if flag.deprecated.is_some() {
+                    continue;
+                }
+                if let Some(short) = flag.short {
+                    let value = format!("-{short}");
+                    if value.starts_with(&partial) {
+                        candidates.push(Candidate::with_description(
+                            value,
+                            flag.help.clone().unwrap_or_default(),
+                        ));
+                    }
+                }
+            }
+            return CompletionResult::new(candidates, Directive::Default);
+        }
+
+        if positional_count == 0 {
+            if let Some(complete) = &current.complete_children {
+                return complete(&context);
+            }
+            if current.subcommands.iter().any(|command| !command.hidden) {
+                let candidates = current
+                    .subcommands
+                    .iter()
+                    .filter(|command| !command.hidden && command.deprecated.is_none())
+                    .map(|command| {
+                        Candidate::with_description(
+                            command.name.clone(),
+                            command.about.clone().unwrap_or_default(),
+                        )
+                    })
+                    .filter(|candidate| candidate.value.starts_with(&partial))
+                    .collect();
+                return CompletionResult::new(candidates, Directive::Default);
+            }
+        }
+
+        let positional = current
+            .positionals
+            .get(positional_count)
+            .or_else(|| current.positionals.last().filter(|arg| arg.max.is_none()));
+        if let Some(complete) =
+            positional.and_then(|positional| positional.complete_values.as_ref())
+        {
+            return complete(&context);
+        }
+        let candidates = positional
+            .map(|positional| {
+                positional
+                    .possible_values
+                    .iter()
+                    .filter(|value| value.starts_with(&partial))
+                    .map(|value| Candidate::new(value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        CompletionResult::new(candidates, Directive::Default)
+    }
+}
+
+fn all_flags<'a>(current: &'a Command, inherited: &[&'a Flag]) -> Vec<&'a Flag> {
+    current
+        .flags
+        .iter()
+        .chain(current.persistent_flags.iter())
+        .chain(inherited.iter().copied())
+        .collect()
+}
+
+fn find_subcommand<'a>(current: &'a Command, name: &str) -> Option<&'a Command> {
+    current
+        .subcommands
+        .iter()
+        .find(|command| command.name == name || command.aliases.iter().any(|alias| alias == name))
+}

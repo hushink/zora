@@ -1,0 +1,32 @@
+[package]
+name = "zora"
+description = "A modern, cobra-inspired command-line framework for Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["cli", "command-line", "parser", "cobra"]
+categories = ["command-line-interface"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["color"]
+async = []
+color = ["dep:anstyle", "dep:unicode-width"]
+
+[dependencies]
+anstyle = { version = "1", optional = true }
+unicode-width = { version = "0.2", optional = true }
+
+[dev-dependencies]
+insta = "1"
+
+[[example]]
+name = "async_demo"
+required-features = ["async"]
+

@@ -1,0 +1,826 @@
+use crate::{
+    BuildError, ColorChoice, Ctx, Error, ExitCode, Flag, Group, HelpSection, Invocation,
+    Positional, UsageError,
+};
+use std::collections::HashSet;
+use std::ffi::OsString;
+use std::io::Write;
+
+type Action = Box<dyn for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()>>;
+type ArgsValidator = Box<dyn Fn(&[OsString]) -> std::result::Result<(), String>>;
+
+/// A command in a command tree.
+///
+/// Commands form a tree: each command can have subcommands, flags, and
+/// positional arguments.
+pub struct Command {
+    pub(crate) name: String,
+    pub(crate) about: Option<String>,
+    pub(crate) long_about: Option<String>,
+    pub(crate) examples: Option<String>,
+    pub(crate) version: Option<String>,
+    pub(crate) bin_name: Option<String>,
+    pub(crate) sort_commands: bool,
+    pub(crate) sort_flags: bool,
+    pub(crate) color: ColorChoice,
+    pub(crate) term_width: Option<usize>,
+    pub(crate) help_sections: Vec<HelpSection>,
+    pub(crate) help_flag_enabled: bool,
+    pub(crate) help_command_enabled: bool,
+    pub(crate) completion_command_enabled: bool,
+    pub(crate) version_flag_enabled: bool,
+    pub(crate) suggestions: bool,
+    pub(crate) suggestions_min_distance: usize,
+    pub(crate) prefix_matching: bool,
+    pub(crate) aliases: Vec<String>,
+    pub(crate) hidden: bool,
+    pub(crate) deprecated: Option<String>,
+    pub(crate) suggest_for: Vec<String>,
+    pub(crate) subcommands: Vec<Command>,
+    pub(crate) flags: Vec<Flag>,
+    pub(crate) persistent_flags: Vec<Flag>,
+    pub(crate) positionals: Vec<Positional>,
+    pub(crate) args_validator: Option<ArgsValidator>,
+    pub(crate) complete_children: Option<crate::completion::CompleteFn>,
+    pub(crate) required_together: Vec<Vec<String>>,
+    pub(crate) one_required: Vec<Vec<String>>,
+    pub(crate) mutually_exclusive: Vec<Vec<String>>,
+    pub(crate) groups: Vec<Group>,
+    pub(crate) group_id: Option<String>,
+    pub(crate) duplicate_handler: bool,
+    pub(crate) action: Option<Action>,
+    pub(crate) persistent_pre_run: Option<Action>,
+    pub(crate) pre_run: Option<Action>,
+    pub(crate) post_run: Option<Action>,
+    pub(crate) persistent_post_run: Option<Action>,
+    #[cfg(feature = "async")]
+    pub(crate) async_action: Option<crate::asynch::AsyncAction>,
+    #[cfg(feature = "async")]
+    pub(crate) async_persistent_pre_run: Option<crate::asynch::AsyncAction>,
+    #[cfg(feature = "async")]
+    pub(crate) async_pre_run: Option<crate::asynch::AsyncAction>,
+    #[cfg(feature = "async")]
+    pub(crate) async_post_run: Option<crate::asynch::AsyncAction>,
+    #[cfg(feature = "async")]
+    pub(crate) async_persistent_post_run: Option<crate::asynch::AsyncAction>,
+}
+
+impl Command {
+    /// Returns the command name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns this command's subcommands in declaration order.
+    pub fn subcommands(&self) -> &[Command] {
+        &self.subcommands
+    }
+
+    /// Returns the command's flags, including persistent flags.
+    pub fn flags(&self) -> impl Iterator<Item = &Flag> {
+        self.flags.iter().chain(self.persistent_flags.iter())
+    }
+
+    /// Returns the command's positional arguments in declaration order.
+    pub fn positionals(&self) -> &[Positional] {
+        &self.positionals
+    }
+
+    /// Finds a subcommand by name or alias.
+    pub fn find_subcommand(&self, name: &str) -> Option<&Command> {
+        self.subcommands.iter().find(|command| {
+            command.name == name || command.aliases.iter().any(|alias| alias == name)
+        })
+    }
+
+    /// Creates a new command with the given name.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            about: None,
+            long_about: None,
+            examples: None,
+            version: None,
+            bin_name: None,
+            sort_commands: true,
+            sort_flags: false,
+            color: ColorChoice::Auto,
+            term_width: None,
+            help_sections: vec![
+                HelpSection::Usage,
+                HelpSection::Aliases,
+                HelpSection::Examples,
+                HelpSection::Commands,
+                HelpSection::Flags,
+                HelpSection::GlobalFlags,
+            ],
+            help_flag_enabled: true,
+            help_command_enabled: true,
+            completion_command_enabled: true,
+            version_flag_enabled: true,
+            suggestions: true,
+            suggestions_min_distance: 2,
+            prefix_matching: false,
+            aliases: Vec::new(),
+            hidden: false,
+            deprecated: None,
+            suggest_for: Vec::new(),
+            subcommands: Vec::new(),
+            flags: Vec::new(),
+            persistent_flags: Vec::new(),
+            positionals: Vec::new(),
+            args_validator: None,
+            complete_children: None,
+            required_together: Vec::new(),
+            one_required: Vec::new(),
+            mutually_exclusive: Vec::new(),
+            groups: Vec::new(),
+            group_id: None,
+            duplicate_handler: false,
+            action: None,
+            persistent_pre_run: None,
+            pre_run: None,
+            post_run: None,
+            persistent_post_run: None,
+            #[cfg(feature = "async")]
+            async_action: None,
+            #[cfg(feature = "async")]
+            async_persistent_pre_run: None,
+            #[cfg(feature = "async")]
+            async_pre_run: None,
+            #[cfg(feature = "async")]
+            async_post_run: None,
+            #[cfg(feature = "async")]
+            async_persistent_post_run: None,
+        }
+    }
+
+    /// Sets the one-line description shown in command lists.
+    pub fn about(mut self, about: impl Into<String>) -> Self {
+        self.about = Some(about.into());
+        self
+    }
+
+    /// Sets the longer description shown at the top of this command's help.
+    pub fn long_about(mut self, about: impl Into<String>) -> Self {
+        self.long_about = Some(about.into());
+        self
+    }
+
+    /// Sets example invocations rendered in a dedicated help section.
+    pub fn example(mut self, examples: impl Into<String>) -> Self {
+        self.examples = Some(examples.into());
+        self
+    }
+
+    /// Enables or disables alphabetical sorting of subcommands in help.
+    pub fn sort_commands(mut self, sort: bool) -> Self {
+        self.sort_commands = sort;
+        self
+    }
+
+    /// Enables or disables alphabetical sorting of flags in help.
+    pub fn sort_flags(mut self, sort: bool) -> Self {
+        self.sort_flags = sort;
+        self
+    }
+
+    /// Sets when help output should emit ANSI colors.
+    pub fn color_choice(mut self, choice: ColorChoice) -> Self {
+        self.color = choice;
+        self
+    }
+
+    /// Overrides the terminal width used for help layout.
+    pub fn term_width(mut self, width: usize) -> Self {
+        self.term_width = Some(width);
+        self
+    }
+
+    /// Sets which help sections are rendered, in order.
+    pub fn help_sections<I>(mut self, sections: I) -> Self
+    where
+        I: IntoIterator<Item = HelpSection>,
+    {
+        self.help_sections = sections.into_iter().collect();
+        self
+    }
+
+    /// Disables the built-in `--help`/`-h` flag.
+    pub fn disable_help_flag(mut self) -> Self {
+        self.help_flag_enabled = false;
+        self
+    }
+
+    /// Disables the built-in `help` subcommand.
+    pub fn disable_help_command(mut self) -> Self {
+        self.help_command_enabled = false;
+        self
+    }
+
+    /// Disables the built-in `completion` subcommand.
+    pub fn disable_completion_command(mut self) -> Self {
+        self.completion_command_enabled = false;
+        self
+    }
+
+    /// Disables the built-in `--version`/`-V` flag.
+    pub fn disable_version_flag(mut self) -> Self {
+        self.version_flag_enabled = false;
+        self
+    }
+
+    /// Sets the version reported by `--version` and `-V` on this command.
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
+        self
+    }
+
+    /// Sets the display name used in usage, version, and completion output.
+    pub fn bin_name(mut self, name: impl Into<String>) -> Self {
+        self.bin_name = Some(name.into());
+        self
+    }
+
+    /// Disables did-you-mean suggestions.
+    pub fn disable_suggestions(mut self) -> Self {
+        self.suggestions = false;
+        self
+    }
+
+    /// Sets the maximum edit distance for did-you-mean suggestions.
+    pub fn suggestions_min_distance(mut self, distance: usize) -> Self {
+        self.suggestions_min_distance = distance;
+        self
+    }
+
+    /// Enables unique-prefix matching for subcommand names.
+    pub fn enable_prefix_matching(mut self) -> Self {
+        self.prefix_matching = true;
+        self
+    }
+
+    /// Adds an alias accepted in place of the command name.
+    pub fn alias(mut self, alias: impl Into<String>) -> Self {
+        self.aliases.push(alias.into());
+        self
+    }
+
+    /// Hides the command from help and completion output.
+    pub fn hidden(mut self) -> Self {
+        self.hidden = true;
+        self
+    }
+
+    /// Marks the command as deprecated with an explanatory message.
+    pub fn deprecated(mut self, message: impl Into<String>) -> Self {
+        self.deprecated = Some(message.into());
+        self
+    }
+
+    /// Declares an explicit misspelling that should suggest this command.
+    pub fn suggest_for(mut self, name: impl Into<String>) -> Self {
+        self.suggest_for.push(name.into());
+        self
+    }
+
+    #[cfg(feature = "async")]
+    pub(crate) fn is_runnable(&self) -> bool {
+        self.action.is_some() || self.async_action.is_some()
+    }
+
+    #[cfg(not(feature = "async"))]
+    pub(crate) fn is_runnable(&self) -> bool {
+        self.action.is_some()
+    }
+
+    /// Sets the handler executed when this command is invoked.
+    pub fn action<F>(mut self, action: F) -> Self
+    where
+        F: for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()> + 'static,
+    {
+        if self.action.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.action = Some(Box::new(action));
+        self
+    }
+
+    /// Sets a hook that runs before descendant commands' own pre-run hooks.
+    pub fn persistent_pre_run<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()> + 'static,
+    {
+        if self.persistent_pre_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.persistent_pre_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets a hook that runs before this command's action.
+    pub fn pre_run<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()> + 'static,
+    {
+        if self.pre_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.pre_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets a hook that runs after this command's action.
+    pub fn post_run<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()> + 'static,
+    {
+        if self.post_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.post_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets a hook that runs after descendant commands' own post-run hooks.
+    pub fn persistent_post_run<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()> + 'static,
+    {
+        if self.persistent_post_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.persistent_post_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets an async handler executed when this command is invoked.
+    #[cfg(feature = "async")]
+    pub fn action_async<F>(mut self, action: F) -> Self
+    where
+        F: for<'a> Fn(&'a Ctx<'a>) -> crate::asynch::BoxFuture<'a, crate::Result<()>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        if self.async_action.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.async_action = Some(Box::new(action));
+        self
+    }
+
+    /// Sets an async hook that runs before descendant commands' own pre-run
+    /// hooks.
+    #[cfg(feature = "async")]
+    pub fn persistent_pre_run_async<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a> Fn(&'a Ctx<'a>) -> crate::asynch::BoxFuture<'a, crate::Result<()>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        if self.async_persistent_pre_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.async_persistent_pre_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets an async hook that runs before this command's action.
+    #[cfg(feature = "async")]
+    pub fn pre_run_async<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a> Fn(&'a Ctx<'a>) -> crate::asynch::BoxFuture<'a, crate::Result<()>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        if self.async_pre_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.async_pre_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets an async hook that runs after this command's action.
+    #[cfg(feature = "async")]
+    pub fn post_run_async<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a> Fn(&'a Ctx<'a>) -> crate::asynch::BoxFuture<'a, crate::Result<()>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        if self.async_post_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.async_post_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Sets an async hook that runs after descendant commands' own post-run
+    /// hooks.
+    #[cfg(feature = "async")]
+    pub fn persistent_post_run_async<F>(mut self, hook: F) -> Self
+    where
+        F: for<'a> Fn(&'a Ctx<'a>) -> crate::asynch::BoxFuture<'a, crate::Result<()>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        if self.async_persistent_post_run.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.async_persistent_post_run = Some(Box::new(hook));
+        self
+    }
+
+    /// Executes a parsed invocation.
+    ///
+    /// Runs the persistent pre-run hooks from the root command to the target
+    /// command, the target's pre-run hook, its action, its post-run hook, and
+    /// then the persistent post-run hooks back to the root command.
+    pub fn execute(&self, invocation: Invocation) -> std::result::Result<ExitCode, Error> {
+        let stderr = std::io::stderr();
+        let mut err = stderr.lock();
+        self.execute_with_io(invocation, &mut err)
+    }
+
+    pub(crate) fn execute_with_io(
+        &self,
+        invocation: Invocation,
+        err: &mut dyn Write,
+    ) -> std::result::Result<ExitCode, Error> {
+        for warning in invocation.warnings() {
+            let _ = writeln!(err, "{warning}");
+        }
+
+        let Some(commands) = self.command_path(invocation.path()) else {
+            return Err(Error::Usage(UsageError::new("unknown command path")));
+        };
+
+        #[cfg(feature = "async")]
+        if commands.iter().any(|command| command.has_async()) {
+            return Err(Error::Runtime(crate::RuntimeError::new(
+                "this command requires an async runner",
+            )));
+        }
+
+        let context = Ctx {
+            path: invocation.path(),
+            matches: invocation.matches(),
+        };
+
+        for command in &commands {
+            if let Some(hook) = &command.persistent_pre_run {
+                hook(&context)?;
+            }
+        }
+
+        let Some(target) = commands.last() else {
+            return Err(Error::Usage(UsageError::new("unknown command path")));
+        };
+        if let Some(hook) = &target.pre_run {
+            hook(&context)?;
+        }
+        let Some(action) = &target.action else {
+            return Err(Error::Usage(UsageError::new("command is not runnable")));
+        };
+        action(&context)?;
+        if let Some(hook) = &target.post_run {
+            hook(&context)?;
+        }
+
+        for command in commands.iter().rev() {
+            if let Some(hook) = &command.persistent_post_run {
+                hook(&context)?;
+            }
+        }
+
+        Ok(ExitCode::SUCCESS)
+    }
+
+    /// Resolves a command path, returning each command from this command to the
+    /// target command in order.
+    pub fn command_path<'a>(&'a self, path: &[String]) -> Option<Vec<&'a Command>> {
+        if path.first().map(String::as_str) != Some(self.name.as_str()) {
+            return None;
+        }
+
+        let mut commands = vec![self];
+        let mut current = self;
+        for name in &path[1..] {
+            let next = current
+                .subcommands
+                .iter()
+                .find(|command| command.name == *name)?;
+            commands.push(next);
+            current = next;
+        }
+        Some(commands)
+    }
+
+    /// Adds a subcommand.
+    pub fn subcommand(mut self, command: Command) -> Self {
+        self.subcommands.push(command);
+        self
+    }
+
+    /// Adds a subcommand to an existing mutable command.
+    pub fn add_subcommand(&mut self, command: Command) -> &mut Self {
+        self.subcommands.push(command);
+        self
+    }
+
+    /// Adds a flag to an existing mutable command.
+    pub fn add_flag(&mut self, flag: Flag) -> &mut Self {
+        self.flags.push(flag);
+        self
+    }
+
+    /// Adds a persistent flag to an existing mutable command.
+    pub fn add_persistent_flag(&mut self, flag: Flag) -> &mut Self {
+        self.persistent_flags.push(flag);
+        self
+    }
+
+    /// Adds a positional argument to an existing mutable command.
+    pub fn add_positional(&mut self, positional: Positional) -> &mut Self {
+        self.positionals.push(positional);
+        self
+    }
+
+    /// Registers a heading group for this command's subcommands.
+    pub fn group(mut self, group: Group) -> Self {
+        self.groups.push(group);
+        self
+    }
+
+    /// Assigns this command to the group with the given identifier.
+    pub fn in_group(mut self, id: impl Into<String>) -> Self {
+        self.group_id = Some(id.into());
+        self
+    }
+
+    /// Adds a flag local to this command.
+    pub fn flag(mut self, flag: Flag) -> Self {
+        self.flags.push(flag);
+        self
+    }
+
+    /// Adds a flag inherited by all descendant commands.
+    pub fn persistent_flag(mut self, flag: Flag) -> Self {
+        self.persistent_flags.push(flag);
+        self
+    }
+
+    /// Adds a positional argument.
+    pub fn positional(mut self, positional: Positional) -> Self {
+        self.positionals.push(positional);
+        self
+    }
+
+    /// Sets a custom validator for positional arguments.
+    ///
+    /// When set, the validator takes precedence over the declarative
+    /// positional arity checks.
+    pub fn args_validator<F>(mut self, validator: F) -> Self
+    where
+        F: Fn(&[OsString]) -> std::result::Result<(), String> + 'static,
+    {
+        self.args_validator = Some(Box::new(validator));
+        self
+    }
+
+    /// Requires the named flags to be provided together.
+    pub fn required_together<I, S>(mut self, names: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.required_together
+            .push(names.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Requires at least one of the named flags to be provided.
+    pub fn one_required<I, S>(mut self, names: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.one_required
+            .push(names.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Rejects providing more than one of the named flags.
+    pub fn mutually_exclusive<I, S>(mut self, names: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.mutually_exclusive
+            .push(names.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Sets a callback that supplies dynamic subcommand completions.
+    pub fn complete_children<F>(mut self, complete: F) -> Self
+    where
+        F: for<'a, 'b> Fn(&'b crate::CompletionCtx<'a>) -> crate::CompletionResult + 'static,
+    {
+        self.complete_children = Some(Box::new(complete));
+        self
+    }
+
+    /// Validates the whole command tree.
+    pub fn validate(&self) -> Result<(), BuildError> {
+        self.validate_at(&mut Vec::new(), &[])
+    }
+
+    fn validate_at(&self, path: &mut Vec<String>, inherited: &[&Flag]) -> Result<(), BuildError> {
+        path.push(self.name.clone());
+        let result = self.validate_self(path.as_slice(), inherited);
+        if result.is_err() {
+            path.pop();
+            return result;
+        }
+
+        let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+        child_inherited.extend(self.persistent_flags.iter());
+        for subcommand in &self.subcommands {
+            if let Err(error) = subcommand.validate_at(path, &child_inherited) {
+                path.pop();
+                return Err(error);
+            }
+        }
+
+        path.pop();
+        Ok(())
+    }
+
+    fn validate_self(&self, path: &[String], inherited: &[&Flag]) -> Result<(), BuildError> {
+        self.validate_name_and_subcommands(path)?;
+        self.validate_flags(path, inherited)?;
+        self.validate_positionals(path)?;
+        self.validate_handlers(path)
+    }
+
+    fn validate_name_and_subcommands(&self, path: &[String]) -> Result<(), BuildError> {
+        if self.name.is_empty() {
+            return Err(BuildError::new(path, "command name cannot be empty"));
+        }
+
+        let mut seen: HashSet<String> = HashSet::new();
+        for subcommand in &self.subcommands {
+            if subcommand.name.starts_with("__") {
+                return Err(BuildError::new(
+                    path,
+                    format!("subcommand name '{}' is reserved", subcommand.name),
+                ));
+            }
+            if !seen.insert(subcommand.name.clone()) {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate subcommand '{}'", subcommand.name),
+                ));
+            }
+            for alias in &subcommand.aliases {
+                if !seen.insert(alias.clone()) {
+                    return Err(BuildError::new(
+                        path,
+                        format!("alias '{alias}' conflicts with an existing command name or alias"),
+                    ));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_flags(&self, path: &[String], inherited: &[&Flag]) -> Result<(), BuildError> {
+        let mut seen_long = HashSet::new();
+        let mut seen_short = HashSet::new();
+        for flag in self.flags.iter().chain(self.persistent_flags.iter()) {
+            if self.help_flag_enabled && flag.name == "help" {
+                return Err(BuildError::new(
+                    path,
+                    "flag '--help' conflicts with the built-in help flag",
+                ));
+            }
+            if self.version.is_some() && self.version_flag_enabled && flag.name == "version" {
+                return Err(BuildError::new(
+                    path,
+                    "flag '--version' conflicts with the built-in version flag",
+                ));
+            }
+            if !seen_long.insert(flag.name.as_str()) {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate flag '--{}'", flag.name),
+                ));
+            }
+            if let Some(short) = flag.short
+                && !seen_short.insert(short)
+            {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate shorthand flag '-{short}'"),
+                ));
+            }
+            if flag.required && flag.default_value.is_some() {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "required flag '--{}' cannot have a default value",
+                        flag.name
+                    ),
+                ));
+            }
+            if let Some(default) = &flag.default_value
+                && (flag.parser.parse)(default).is_err()
+            {
+                return Err(BuildError::new(
+                    path,
+                    format!("invalid default value for '--{}'", flag.name),
+                ));
+            }
+            for inherited_flag in inherited {
+                if flag.name == inherited_flag.name {
+                    return Err(BuildError::new(
+                        path,
+                        format!(
+                            "flag '--{}' conflicts with an inherited persistent flag",
+                            flag.name
+                        ),
+                    ));
+                }
+                if let (Some(short), Some(inherited_short)) = (flag.short, inherited_flag.short)
+                    && short == inherited_short
+                {
+                    return Err(BuildError::new(
+                        path,
+                        format!(
+                            "shorthand flag '-{short}' conflicts with an inherited persistent flag"
+                        ),
+                    ));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_positionals(&self, path: &[String]) -> Result<(), BuildError> {
+        let mut last_optional: Option<&str> = None;
+        for (index, positional) in self.positionals.iter().enumerate() {
+            if positional.min > 0 {
+                if let Some(optional) = last_optional {
+                    return Err(BuildError::new(
+                        path,
+                        format!(
+                            "optional positional argument '{optional}' cannot appear before required positional argument '{}'",
+                            positional.name
+                        ),
+                    ));
+                }
+            } else {
+                last_optional = Some(&positional.name);
+            }
+
+            let takes_multiple = positional.max != Some(1);
+            if takes_multiple && index + 1 != self.positionals.len() {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "variadic positional argument '{}' must be the last positional argument",
+                        positional.name
+                    ),
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_handlers(&self, path: &[String]) -> Result<(), BuildError> {
+        if self.duplicate_handler {
+            return Err(BuildError::new(
+                path,
+                "command defines a duplicate action or hook",
+            ));
+        }
+        if self.subcommands.is_empty() && !self.is_runnable() {
+            return Err(BuildError::new(
+                path,
+                format!(
+                    "command '{}' is not runnable and has no subcommands",
+                    self.name
+                ),
+            ));
+        }
+        Ok(())
+    }
+}
