@@ -1,0 +1,485 @@
+//! Derive macros for zora command-line applications.
+//!
+//! `#[derive(ZoraParser)]` builds command metadata for a struct, and
+//! `#[derive(ZoraSubcommand)]` attaches an enum's variants as subcommands.
+//! Actions are attached manually with `Command::action` or
+//! `Command::configure_subcommand`.
+
+use proc_macro::TokenStream;
+use proc_macro2::{Span, TokenStream as TokenStream2};
+use quote::quote;
+use syn::meta::ParseNestedMeta;
+use syn::{
+    Attribute, Data, DeriveInput, Field, Fields, FieldsNamed, LitChar, LitStr, Type, Variant,
+    parse_macro_input,
+};
+
+/// Derives a `command()` constructor for a root command struct.
+#[proc_macro_derive(ZoraParser, attributes(zora))]
+pub fn zora_parser(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    expand_parser(&input)
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
+}
+
+/// Derives an `attach()` method that adds an enum's variants as subcommands.
+#[proc_macro_derive(ZoraSubcommand, attributes(zora))]
+pub fn zora_subcommand(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    expand_subcommand(&input)
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
+}
+
+#[derive(Default)]
+struct CommandAttrs {
+    name: Option<String>,
+    about: Option<String>,
+    long_about: Option<String>,
+    version: Option<String>,
+    bin_name: Option<String>,
+    aliases: Vec<String>,
+    hidden: bool,
+}
+
+#[derive(Default)]
+struct FieldAttrs {
+    name: Option<String>,
+    short: Option<char>,
+    help: Option<String>,
+    positional: bool,
+    global: bool,
+    required: bool,
+    default: Option<String>,
+    subcommand: bool,
+}
+
+enum Container {
+    Plain,
+    Option,
+    Vec,
+}
+
+enum FieldSpec {
+    Flag { expr: TokenStream2, global: bool },
+    Positional { expr: TokenStream2 },
+    Subcommand { ty: Type },
+}
+
+fn expand_parser(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(
+            &input.generics,
+            "ZoraParser does not support generic structs",
+        ));
+    }
+
+    let Data::Struct(data) = &input.data else {
+        return Err(syn::Error::new_spanned(
+            input,
+            "ZoraParser can only be derived for structs",
+        ));
+    };
+    let Fields::Named(fields) = &data.fields else {
+        return Err(syn::Error::new_spanned(
+            &data.fields,
+            "ZoraParser requires named fields",
+        ));
+    };
+
+    let attrs = command_attrs(&input.attrs)?;
+    let name = attrs
+        .name
+        .clone()
+        .unwrap_or_else(|| kebab_case(&input.ident.to_string()));
+    let expr = build_command_expr(&attrs, &name, fields)?;
+    let ident = &input.ident;
+
+    Ok(quote! {
+        impl #ident {
+            /// Builds the command metadata for this type.
+            pub fn command() -> ::zora::Command {
+                #expr
+            }
+        }
+    })
+}
+
+fn expand_subcommand(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(
+            &input.generics,
+            "ZoraSubcommand does not support generic enums",
+        ));
+    }
+
+    let Data::Enum(data) = &input.data else {
+        return Err(syn::Error::new_spanned(
+            input,
+            "ZoraSubcommand can only be derived for enums",
+        ));
+    };
+
+    let mut commands = Vec::new();
+    for variant in &data.variants {
+        commands.push(variant_command(variant)?);
+    }
+
+    let ident = &input.ident;
+    Ok(quote! {
+        impl #ident {
+            /// Attaches this enum's variants as subcommands.
+            pub fn attach(command: ::zora::Command) -> ::zora::Command {
+                command #(.subcommand(#commands))*
+            }
+        }
+    })
+}
+
+fn variant_command(variant: &Variant) -> syn::Result<TokenStream2> {
+    let attrs = command_attrs(&variant.attrs)?;
+    let name = attrs
+        .name
+        .clone()
+        .unwrap_or_else(|| kebab_case(&variant.ident.to_string()));
+
+    match &variant.fields {
+        Fields::Unit => Ok(base_command_expr(&attrs, &name)),
+        Fields::Named(fields) => build_command_expr(&attrs, &name, fields),
+        Fields::Unnamed(_) => Err(syn::Error::new_spanned(
+            variant,
+            "tuple variants are not supported by ZoraSubcommand",
+        )),
+    }
+}
+
+fn build_command_expr(
+    attrs: &CommandAttrs,
+    name: &str,
+    fields: &FieldsNamed,
+) -> syn::Result<TokenStream2> {
+    let mut expr = base_command_expr(attrs, name);
+    let mut subcommand_type = None;
+
+    for field in &fields.named {
+        match field_spec(field)? {
+            FieldSpec::Flag { expr: flag, global } => {
+                expr = if global {
+                    quote!(#expr.persistent_flag(#flag))
+                } else {
+                    quote!(#expr.flag(#flag))
+                };
+            }
+            FieldSpec::Positional { expr: positional } => {
+                expr = quote!(#expr.positional(#positional));
+            }
+            FieldSpec::Subcommand { ty } => {
+                if subcommand_type.is_some() {
+                    return Err(syn::Error::new_spanned(
+                        field,
+                        "only one subcommand field is supported",
+                    ));
+                }
+                subcommand_type = Some(ty);
+            }
+        }
+    }
+
+    if let Some(ty) = subcommand_type {
+        expr = quote!(#ty::attach(#expr));
+    }
+
+    Ok(expr)
+}
+
+fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
+    let name_lit = LitStr::new(name, Span::call_site());
+    let mut expr = quote!(::zora::Command::new(#name_lit));
+
+    if let Some(about) = &attrs.about {
+        let lit = LitStr::new(about, Span::call_site());
+        expr = quote!(#expr.about(#lit));
+    }
+    if let Some(long_about) = &attrs.long_about {
+        let lit = LitStr::new(long_about, Span::call_site());
+        expr = quote!(#expr.long_about(#lit));
+    }
+    if let Some(version) = &attrs.version {
+        let lit = LitStr::new(version, Span::call_site());
+        expr = quote!(#expr.version(#lit));
+    }
+    if let Some(bin_name) = &attrs.bin_name {
+        let lit = LitStr::new(bin_name, Span::call_site());
+        expr = quote!(#expr.bin_name(#lit));
+    }
+    for alias in &attrs.aliases {
+        let lit = LitStr::new(alias, Span::call_site());
+        expr = quote!(#expr.alias(#lit));
+    }
+    if attrs.hidden {
+        expr = quote!(#expr.hidden());
+    }
+
+    expr
+}
+
+fn field_spec(field: &Field) -> syn::Result<FieldSpec> {
+    let attrs = field_attrs(&field.attrs)?;
+    let ident = field
+        .ident
+        .as_ref()
+        .ok_or_else(|| syn::Error::new_spanned(field, "zora derive requires named fields"))?;
+    let default_name = attrs
+        .name
+        .clone()
+        .unwrap_or_else(|| ident.to_string().replace('_', "-"));
+
+    if attrs.subcommand {
+        if attrs.positional
+            || attrs.global
+            || attrs.short.is_some()
+            || attrs.help.is_some()
+            || attrs.default.is_some()
+            || attrs.required
+        {
+            return Err(syn::Error::new_spanned(
+                field,
+                "subcommand fields cannot have flag or positional attributes",
+            ));
+        }
+        let (container, _) = container(&field.ty)?;
+        if !matches!(container, Container::Plain) {
+            return Err(syn::Error::new_spanned(
+                field,
+                "subcommand fields must use a plain type",
+            ));
+        }
+        return Ok(FieldSpec::Subcommand {
+            ty: field.ty.clone(),
+        });
+    }
+
+    if attrs.positional {
+        if attrs.short.is_some() || attrs.global || attrs.default.is_some() {
+            return Err(syn::Error::new_spanned(
+                field,
+                "short, global, and default are not supported on positional arguments",
+            ));
+        }
+        let (container, _) = container(&field.ty)?;
+        let name_lit = LitStr::new(&default_name, Span::call_site());
+        let mut expr = quote!(::zora::Positional::new(#name_lit));
+        match container {
+            Container::Option => expr = quote!(#expr.optional()),
+            Container::Vec => expr = quote!(#expr.num_args(0..)),
+            Container::Plain => {}
+        }
+        if attrs.required {
+            expr = quote!(#expr.required());
+        }
+        return Ok(FieldSpec::Positional { expr });
+    }
+
+    let (container, inner) = container(&field.ty)?;
+    let parser = parser_for(inner)?;
+    let name_lit = LitStr::new(&default_name, Span::call_site());
+    let mut expr = quote!(::zora::Flag::new(#name_lit, #parser));
+
+    if let Some(short) = attrs.short {
+        expr = quote!(#expr.short(#short));
+    }
+    if let Some(help) = &attrs.help {
+        let lit = LitStr::new(help, Span::call_site());
+        expr = quote!(#expr.help(#lit));
+    }
+    if matches!(container, Container::Vec) {
+        expr = quote!(#expr.multiple());
+    }
+    if attrs.required {
+        expr = quote!(#expr.required());
+    }
+    if let Some(default) = &attrs.default {
+        let lit = LitStr::new(default, Span::call_site());
+        expr = quote!(#expr.default_value(#lit));
+    }
+
+    Ok(FieldSpec::Flag {
+        expr,
+        global: attrs.global,
+    })
+}
+
+fn container(ty: &Type) -> syn::Result<(Container, &Type)> {
+    let Type::Path(type_path) = ty else {
+        return Ok((Container::Plain, ty));
+    };
+    let Some(segment) = type_path.path.segments.last() else {
+        return Ok((Container::Plain, ty));
+    };
+
+    let container = match segment.ident.to_string().as_str() {
+        "Option" => Container::Option,
+        "Vec" => Container::Vec,
+        _ => return Ok((Container::Plain, ty)),
+    };
+
+    let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return Err(syn::Error::new_spanned(
+            ty,
+            "expected a type argument for Option or Vec",
+        ));
+    };
+    let mut types = arguments.args.iter().filter_map(|argument| match argument {
+        syn::GenericArgument::Type(inner) => Some(inner),
+        _ => None,
+    });
+    let Some(inner) = types.next() else {
+        return Err(syn::Error::new_spanned(
+            ty,
+            "expected a type argument for Option or Vec",
+        ));
+    };
+    if types.next().is_some() {
+        return Err(syn::Error::new_spanned(
+            ty,
+            "Option and Vec with multiple type arguments are not supported",
+        ));
+    }
+
+    Ok((container, inner))
+}
+
+fn parser_for(ty: &Type) -> syn::Result<TokenStream2> {
+    let Type::Path(type_path) = ty else {
+        return Err(syn::Error::new_spanned(
+            ty,
+            "unsupported zora field type; use a primitive, String, OsString, or PathBuf",
+        ));
+    };
+    let Some(segment) = type_path.path.segments.last() else {
+        return Err(syn::Error::new_spanned(ty, "unsupported zora field type"));
+    };
+
+    let parser = match segment.ident.to_string().as_str() {
+        "bool" => quote!(::zora::ValueParser::bool()),
+        "String" => quote!(::zora::ValueParser::string()),
+        "OsString" => quote!(::zora::ValueParser::os_string()),
+        "PathBuf" => quote!(::zora::ValueParser::path()),
+        "u8" => quote!(::zora::ValueParser::u8()),
+        "u16" => quote!(::zora::ValueParser::u16()),
+        "u32" => quote!(::zora::ValueParser::u32()),
+        "u64" => quote!(::zora::ValueParser::u64()),
+        "usize" => quote!(::zora::ValueParser::usize()),
+        "i8" => quote!(::zora::ValueParser::i8()),
+        "i16" => quote!(::zora::ValueParser::i16()),
+        "i32" => quote!(::zora::ValueParser::i32()),
+        "i64" => quote!(::zora::ValueParser::i64()),
+        "isize" => quote!(::zora::ValueParser::isize()),
+        "f32" => quote!(::zora::ValueParser::f32()),
+        "f64" => quote!(::zora::ValueParser::f64()),
+        other => {
+            return Err(syn::Error::new_spanned(
+                ty,
+                format!(
+                    "unsupported zora field type `{other}`; expected bool, String, OsString, PathBuf, or a numeric type"
+                ),
+            ));
+        }
+    };
+
+    Ok(parser)
+}
+
+fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
+    let mut parsed = CommandAttrs::default();
+    for attr in attrs {
+        if !attr.path().is_ident("zora") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("name") {
+                parsed.name = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("about") {
+                parsed.about = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("long_about") {
+                parsed.long_about = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("version") {
+                parsed.version = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("bin_name") {
+                parsed.bin_name = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("alias") {
+                parsed.aliases.push(string_value(&meta)?);
+            } else if meta.path.is_ident("hidden") {
+                parsed.hidden = true;
+            } else {
+                return Err(meta.error("unsupported zora command attribute"));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(parsed)
+}
+
+fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
+    let mut parsed = FieldAttrs::default();
+    for attr in attrs {
+        if !attr.path().is_ident("zora") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("name") {
+                parsed.name = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("short") {
+                let value: LitChar = meta.value()?.parse()?;
+                parsed.short = Some(value.value());
+            } else if meta.path.is_ident("help") {
+                parsed.help = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("default") {
+                parsed.default = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("positional") {
+                parsed.positional = true;
+            } else if meta.path.is_ident("global") {
+                parsed.global = true;
+            } else if meta.path.is_ident("required") {
+                parsed.required = true;
+            } else if meta.path.is_ident("subcommand") {
+                parsed.subcommand = true;
+            } else {
+                return Err(meta.error("unsupported zora field attribute"));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(parsed)
+}
+
+fn string_value(meta: &ParseNestedMeta<'_>) -> syn::Result<String> {
+    Ok(meta.value()?.parse::<LitStr>()?.value())
+}
+
+fn kebab_case(ident: &str) -> String {
+    let mut output = String::new();
+    let mut previous_was_lower_or_digit = false;
+
+    for (index, character) in ident.chars().enumerate() {
+        if character == '_' {
+            output.push('-');
+            previous_was_lower_or_digit = false;
+            continue;
+        }
+
+        if character.is_uppercase() {
+            if index > 0 && previous_was_lower_or_digit {
+                output.push('-');
+            }
+            output.extend(character.to_lowercase());
+            previous_was_lower_or_digit = false;
+        } else {
+            output.push(character);
+            previous_was_lower_or_digit = character.is_lowercase() || character.is_ascii_digit();
+        }
+    }
+
+    output
+}

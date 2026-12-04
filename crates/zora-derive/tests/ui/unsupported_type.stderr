@@ -1,0 +1,5 @@
+error: unsupported zora field type `char`; expected bool, String, OsString, PathBuf, or a numeric type
+ --> tests/ui/unsupported_type.rs:7:12
+  |
+7 |     value: char,
+  |            ^^^^

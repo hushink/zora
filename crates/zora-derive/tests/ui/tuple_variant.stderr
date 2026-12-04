@@ -1,0 +1,5 @@
+error: tuple variants are not supported by ZoraSubcommand
+ --> tests/ui/tuple_variant.rs:7:5
+  |
+7 |     Serve(String),
+  |     ^^^^^^^^^^^^^
