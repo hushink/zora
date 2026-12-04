@@ -221,7 +221,8 @@ Command::new("app")
 `zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
-后续工作：性能基准与更多端到端示例。
+提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。
+后续工作：更多端到端示例。
 
 ## 许可证
 
