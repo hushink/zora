@@ -222,7 +222,7 @@ Command::new("app")
 `zora-cli` 负责项目脚手架。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。
-后续工作：更多端到端示例。
+后续工作：各 shell 补全脚本对 Directive 的处理。
 
 ## 许可证
 

@@ -236,7 +236,7 @@ Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
 Criterion benchmarks cover parsing and help rendering (`cargo bench -p zora`).
-Planned next steps: more end-to-end examples.
+Planned next steps: shell-specific completion directive handling.
 
 ## License
 
