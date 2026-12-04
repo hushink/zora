@@ -57,6 +57,15 @@ fn supports_mutable_registration() {
 }
 
 #[test]
+fn configures_subcommand_by_name() {
+    let command = Command::new("app")
+        .subcommand(Command::new("serve"))
+        .configure_subcommand("serve", |command| command.action(|_| Ok(())));
+
+    command.validate().unwrap();
+}
+
+#[test]
 fn renders_usage_to_a_writer() {
     let command = Command::new("app")
         .flag(Flag::new("verbose", ValueParser::bool()))

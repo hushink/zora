@@ -568,6 +568,25 @@ impl Command {
         self
     }
 
+    /// Replaces a direct subcommand with a configured version.
+    ///
+    /// The subcommand is matched by name or alias. If no subcommand matches,
+    /// the command is returned unchanged.
+    pub fn configure_subcommand<F>(mut self, name: &str, configure: F) -> Self
+    where
+        F: FnOnce(Command) -> Command,
+    {
+        let Some(index) = self.subcommands.iter().position(|command| {
+            command.name == name || command.aliases.iter().any(|alias| alias == name)
+        }) else {
+            return self;
+        };
+
+        let subcommand = self.subcommands.remove(index);
+        self.subcommands.insert(index, configure(subcommand));
+        self
+    }
+
     /// Adds a flag to an existing mutable command.
     pub fn add_flag(&mut self, flag: Flag) -> &mut Self {
         self.flags.push(flag);
