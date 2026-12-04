@@ -45,6 +45,26 @@ impl Positional {
         &self.name
     }
 
+    /// Returns whether the argument requires at least one value.
+    pub fn is_required(&self) -> bool {
+        self.min > 0
+    }
+
+    /// Returns the minimum number of values.
+    pub fn min_values(&self) -> usize {
+        self.min
+    }
+
+    /// Returns the maximum number of values, if bounded.
+    pub fn max_values(&self) -> Option<usize> {
+        self.max
+    }
+
+    /// Returns the allowed values.
+    pub fn possible_value_list(&self) -> &[String] {
+        &self.possible_values
+    }
+
     /// Marks the argument as required.
     pub fn required(mut self) -> Self {
         if self.min == 0 {

@@ -109,6 +109,23 @@ impl Command {
         }
     }
 
+    /// Returns the single-line usage string without a `Usage:` prefix.
+    pub fn usage(&self) -> String {
+        let builtin_help = self.builtin_help_flag(&[]);
+        let builtin_version = self.builtin_version_flag(&[]);
+        let has_flags = !self.flags.is_empty()
+            || !self.persistent_flags.is_empty()
+            || builtin_help.is_some()
+            || builtin_version.is_some();
+        let parts = self.usage_parts(has_flags);
+        let name = self.bin_name.as_deref().unwrap_or(&self.name);
+        if parts.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{name} {}", parts.join(" "))
+        }
+    }
+
     fn use_color(&self) -> bool {
         #[cfg(feature = "color")]
         {

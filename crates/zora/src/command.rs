@@ -71,6 +71,41 @@ impl Command {
         &self.name
     }
 
+    /// Returns the short description shown in command lists.
+    pub fn about_text(&self) -> Option<&str> {
+        self.about.as_deref()
+    }
+
+    /// Returns the long description shown in help headers.
+    pub fn long_about_text(&self) -> Option<&str> {
+        self.long_about.as_deref()
+    }
+
+    /// Returns the command's version string.
+    pub fn version_text(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+
+    /// Returns the command aliases.
+    pub fn aliases(&self) -> &[String] {
+        &self.aliases
+    }
+
+    /// Returns the example invocations.
+    pub fn examples(&self) -> Option<&str> {
+        self.examples.as_deref()
+    }
+
+    /// Returns whether the command is hidden from help and completion.
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Returns whether the command is deprecated.
+    pub fn is_deprecated(&self) -> bool {
+        self.deprecated.is_some()
+    }
+
     /// Returns this command's subcommands in declaration order.
     pub fn subcommands(&self) -> &[Command] {
         &self.subcommands

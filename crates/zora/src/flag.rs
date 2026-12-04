@@ -1,5 +1,5 @@
 use crate::ValueParser;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 /// A command-line flag.
 pub struct Flag {
@@ -80,6 +80,51 @@ impl Flag {
     /// Returns the flag's long name.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Returns the flag's shorthand character.
+    pub fn short_char(&self) -> Option<char> {
+        self.short
+    }
+
+    /// Returns the flag's help description.
+    pub fn help_text(&self) -> Option<&str> {
+        self.help.as_deref()
+    }
+
+    /// Returns whether the flag is required.
+    pub fn is_required(&self) -> bool {
+        self.required
+    }
+
+    /// Returns the raw default value.
+    pub fn default_value_raw(&self) -> Option<&OsStr> {
+        self.default_value.as_deref()
+    }
+
+    /// Returns the allowed values.
+    pub fn possible_value_list(&self) -> &[String] {
+        &self.possible_values
+    }
+
+    /// Returns whether the flag takes a value.
+    pub fn takes_value(&self) -> bool {
+        self.parser.takes_value
+    }
+
+    /// Returns whether the flag accepts multiple values.
+    pub fn is_multiple(&self) -> bool {
+        self.multiple
+    }
+
+    /// Returns the configured value delimiter.
+    pub fn delimiter(&self) -> Option<char> {
+        self.value_delimiter
+    }
+
+    /// Returns whether the flag is deprecated.
+    pub fn is_deprecated(&self) -> bool {
+        self.deprecated.is_some()
     }
 
     /// Sets a single-character shorthand for this flag.
