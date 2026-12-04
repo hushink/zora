@@ -1,0 +1,17 @@
+[package]
+name = "zora-doc"
+description = "Documentation generation for zora command-line applications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["cli", "documentation", "markdown", "man"]
+categories = ["command-line-interface"]
+
+[dependencies]
+zora = { path = "../zora", version = "0.1.0" }
+
+[dev-dependencies]
+tempfile = "3"

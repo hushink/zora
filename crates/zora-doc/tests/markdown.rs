@@ -1,0 +1,80 @@
+use zora::{Command, Flag, Positional, ValueParser};
+use zora_doc::render_markdown;
+
+fn demo() -> Command {
+    Command::new("app")
+        .about("Demo application")
+        .long_about("A longer description.")
+        .version("1.2.3")
+        .alias("a")
+        .example("app serve")
+        .flag(
+            Flag::new("verbose", ValueParser::bool())
+                .short('v')
+                .help("Verbose output"),
+        )
+        .flag(
+            Flag::new("config", ValueParser::string())
+                .help("Config file")
+                .default_value("config.toml"),
+        )
+        .positional(Positional::new("file").optional())
+        .subcommand(
+            Command::new("serve")
+                .about("Start the server")
+                .action(|_| Ok(())),
+        )
+        .subcommand(
+            Command::new("secret")
+                .about("Hidden command")
+                .hidden()
+                .action(|_| Ok(())),
+        )
+        .action(|_| Ok(()))
+}
+
+#[test]
+fn renders_header_usage_and_metadata() {
+    let text = render_markdown(&demo());
+
+    assert!(text.contains("# app"), "{text}");
+    assert!(text.contains("A longer description."), "{text}");
+    assert!(text.contains("**Version:** 1.2.3"), "{text}");
+    assert!(text.contains("**Aliases:** a"), "{text}");
+    assert!(text.contains("## Usage"), "{text}");
+    assert!(text.contains("```text"), "{text}");
+    assert!(text.contains("app [flags] [file] <command>"), "{text}");
+    assert!(text.contains("## Examples"), "{text}");
+    assert!(text.contains("app serve"), "{text}");
+}
+
+#[test]
+fn lists_visible_commands_with_links() {
+    let text = render_markdown(&demo());
+
+    assert!(text.contains("## Commands"), "{text}");
+    assert!(
+        text.contains("- [`serve`](serve.md) — Start the server"),
+        "{text}"
+    );
+    assert!(!text.contains("secret"), "{text}");
+}
+
+#[test]
+fn renders_arguments_table() {
+    let text = render_markdown(&demo());
+
+    assert!(text.contains("## Arguments"), "{text}");
+    assert!(text.contains("| `file` | no |"), "{text}");
+}
+
+#[test]
+fn renders_flags_table() {
+    let text = render_markdown(&demo());
+
+    assert!(text.contains("## Flags"), "{text}");
+    assert!(text.contains("`-v, --verbose`"), "{text}");
+    assert!(text.contains("Verbose output"), "{text}");
+    assert!(text.contains("`--config <config>`"), "{text}");
+    assert!(text.contains("[default: config.toml]"), "{text}");
+}

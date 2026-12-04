@@ -161,3 +161,11 @@ dependencies = [
  "insta",
  "unicode-width",
 ]
+
+[[package]]
+name = "zora-doc"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "zora",
+]
