@@ -212,6 +212,8 @@ Command::new("app")
     .disable_version_flag()
     .enable_prefix_matching()
     .disable_suggestions()
+    .silence_usage()                 // 用法错误中省略 usage
+    .silence_errors()                // 完全关闭错误输出
     .action(|_| Ok(()));
 ```
 

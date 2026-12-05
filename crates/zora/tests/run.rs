@@ -219,6 +219,69 @@ fn run_with_io_prints_error_cause_chain() {
 }
 
 #[test]
+fn silence_errors_suppresses_all_error_output() {
+    let command = Command::new("app")
+        .silence_errors()
+        .action(|_| Err(RuntimeError::new("boom").into()));
+
+    let (code, out, err) = run(&command, &["app"]);
+
+    assert_eq!(code.code(), 1);
+    assert!(out.is_empty(), "{out}");
+    assert!(err.is_empty(), "{err}");
+}
+
+#[test]
+fn silence_errors_preserves_custom_exit_code() {
+    let command = Command::new("app")
+        .silence_errors()
+        .action(|_| Err(RuntimeError::new("boom").with_exit_code(7u8).into()));
+
+    let (code, out, err) = run(&command, &["app"]);
+
+    assert_eq!(code.code(), 7);
+    assert!(out.is_empty(), "{out}");
+    assert!(err.is_empty(), "{err}");
+}
+
+#[test]
+fn silence_usage_prints_error_without_usage() {
+    let command = Command::new("app").silence_usage().action(|_| Ok(()));
+
+    let (code, out, err) = run(&command, &["app", "--nope"]);
+
+    assert_eq!(code.code(), 2);
+    assert!(out.is_empty(), "{out}");
+    assert_eq!(err, "error: unknown flag '--nope'\n");
+}
+
+#[test]
+fn silence_usage_keeps_runtime_causes() {
+    #[derive(Debug)]
+    struct Outer(io::Error);
+
+    impl fmt::Display for Outer {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("outer")
+        }
+    }
+
+    impl std::error::Error for Outer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    let command = Command::new("app")
+        .silence_usage()
+        .action(|_| Err(RuntimeError::new(Outer(io::Error::other("inner"))).into()));
+
+    let (_, _, err) = run(&command, &["app"]);
+
+    assert_eq!(err, "error: outer\ncaused by: inner\n");
+}
+
+#[test]
 fn try_run_from_executes_action_and_returns_success() {
     let ran = Arc::new(Mutex::new(false));
     let flag = Arc::clone(&ran);

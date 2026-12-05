@@ -87,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mutually_exclusive`.
 - Errors with `error:`/`tip:`/`Usage:`/`caused by:` formatting and
   `ExitCode` mapping (`0` success, `2` usage, `1` runtime by default).
+- `silence_errors` and `silence_usage` control built-in error reporting while
+  preserving the returned exit code.
 - `async` feature with async actions/hooks and `run_async`, with no runtime
   dependency.
 - `no-default-features` builds a dependency-free core.

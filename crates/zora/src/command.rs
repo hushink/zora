@@ -32,6 +32,8 @@ pub struct Command {
     pub(crate) suggestions: bool,
     pub(crate) suggestions_min_distance: usize,
     pub(crate) prefix_matching: bool,
+    pub(crate) silence_errors: bool,
+    pub(crate) silence_usage: bool,
     pub(crate) aliases: Vec<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -162,6 +164,8 @@ impl Command {
             suggestions: true,
             suggestions_min_distance: 2,
             prefix_matching: false,
+            silence_errors: false,
+            silence_usage: false,
             aliases: Vec::new(),
             hidden: false,
             deprecated: None,
@@ -286,6 +290,20 @@ impl Command {
     /// Disables did-you-mean suggestions.
     pub fn disable_suggestions(mut self) -> Self {
         self.suggestions = false;
+        self
+    }
+
+    /// Suppresses all error and usage output from the built-in runners.
+    ///
+    /// Error handling still determines the returned exit code.
+    pub fn silence_errors(mut self) -> Self {
+        self.silence_errors = true;
+        self
+    }
+
+    /// Suppresses the usage line appended to usage and build errors.
+    pub fn silence_usage(mut self) -> Self {
+        self.silence_usage = true;
         self
     }
 

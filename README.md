@@ -227,6 +227,8 @@ Command::new("app")
     .disable_version_flag()
     .enable_prefix_matching()
     .disable_suggestions()
+    .silence_usage()                 // omit usage from usage errors
+    .silence_errors()                // suppress error output entirely
     .action(|_| Ok(()));
 ```
 

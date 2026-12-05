@@ -126,8 +126,12 @@ impl Command {
 }
 
 pub(crate) fn report_error(command: &Command, error: Error, err: &mut dyn Write) -> ExitCode {
+    if command.silence_errors {
+        return error.exit_code();
+    }
+
     let _ = writeln!(err, "error: {error}");
-    if matches!(&error, Error::Usage(_) | Error::Build(_)) {
+    if !command.silence_usage && matches!(&error, Error::Usage(_) | Error::Build(_)) {
         let usage_line = match &error {
             Error::Usage(usage) => usage
                 .path()
