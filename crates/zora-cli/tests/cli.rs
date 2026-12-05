@@ -287,6 +287,30 @@ fn adds_deeply_nested_command_to_generated_project() {
 }
 
 #[test]
+fn add_reports_missing_parent_command() {
+    let directory = tempdir().unwrap();
+    let created = zora()
+        .current_dir(directory.path())
+        .args(["new", "demo-app"])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", stderr(&created));
+
+    let output = zora()
+        .current_dir(directory.path().join("demo-app"))
+        .args(["add", "missing:child"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("parent command 'missing' does not exist"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
 fn add_reports_missing_project() {
     let directory = tempdir().unwrap();
     let output = zora()

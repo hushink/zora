@@ -148,6 +148,85 @@ fn rejects_project_without_marker() {
 }
 
 #[test]
+fn rejects_nested_commands_without_a_parent() {
+    let (_parent, project) = scaffold("demo-app");
+
+    let error = add_command_path(
+        &["missing".to_owned(), "child".to_owned()],
+        &project,
+        &AddOptions::default(),
+    )
+    .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("parent command 'missing' does not exist"),
+        "{error}"
+    );
+}
+
+#[test]
+fn rejects_duplicate_derive_commands() {
+    let (_parent, project) = scaffold("demo-app");
+
+    let error = add_command("hello", &project, &AddOptions::default()).unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("already defines command 'hello'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn allows_same_leaf_under_different_parents() {
+    let (_parent, project) = scaffold("demo-app");
+    add_command("deploy", &project, &AddOptions::default()).unwrap();
+    add_command("build", &project, &AddOptions::default()).unwrap();
+
+    add_command_path(
+        &["deploy".to_owned(), "status".to_owned()],
+        &project,
+        &AddOptions::default(),
+    )
+    .unwrap();
+    add_command_path(
+        &["build".to_owned(), "status".to_owned()],
+        &project,
+        &AddOptions::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn rejects_duplicate_nested_commands() {
+    let (_parent, project) = scaffold("demo-app");
+    add_command("deploy", &project, &AddOptions::default()).unwrap();
+    add_command_path(
+        &["deploy".to_owned(), "status".to_owned()],
+        &project,
+        &AddOptions::default(),
+    )
+    .unwrap();
+
+    let error = add_command_path(
+        &["deploy".to_owned(), "status".to_owned()],
+        &project,
+        &AddOptions::default(),
+    )
+    .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("already defines command 'deploy:status'"),
+        "{error}"
+    );
+}
+
+#[test]
 fn rejects_invalid_command_names() {
     let (_parent, project) = scaffold("demo-app");
 

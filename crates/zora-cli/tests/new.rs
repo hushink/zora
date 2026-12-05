@@ -252,16 +252,45 @@ fn scaffolds_apache_license_file() {
 }
 
 #[test]
+fn scaffolds_additional_spdx_license_files() {
+    let parent = tempdir().unwrap();
+    let cases = [
+        ("BSD-2-Clause", "BSD 2-Clause License"),
+        ("BSD-3-Clause", "BSD 3-Clause License"),
+        ("ISC", "ISC License"),
+        ("Unlicense", "public domain"),
+        ("Zlib", "zlib License"),
+    ];
+
+    for (spdx, marker) in cases {
+        let metadata = ProjectMetadata {
+            description: None,
+            author: Some("Ada Lovelace".to_owned()),
+            license: Some(spdx.to_owned()),
+        };
+        let project = create_project_with_metadata(
+            &format!("license-{}", spdx.to_ascii_lowercase()),
+            parent.path(),
+            &NewOptions::default(),
+            &metadata,
+        )
+        .unwrap();
+        let license = fs::read_to_string(project.join("LICENSE")).unwrap();
+        assert!(license.contains(marker), "{spdx}: {license}");
+    }
+}
+
+#[test]
 fn does_not_generate_license_files_for_other_spdx_names() {
     let parent = tempdir().unwrap();
     let metadata = ProjectMetadata {
         description: None,
         author: None,
-        license: Some("BSD-3-Clause".to_owned()),
+        license: Some("MPL-2.0".to_owned()),
     };
 
     let project =
-        create_project_with_metadata("bsd-app", parent.path(), &NewOptions::default(), &metadata)
+        create_project_with_metadata("mpl-app", parent.path(), &NewOptions::default(), &metadata)
             .unwrap();
 
     assert!(!project.join("LICENSE").exists());
@@ -304,6 +333,28 @@ fn scaffolds_github_ci_workflow() {
     assert!(workflow.contains("name: CI"), "{workflow}");
     assert!(workflow.contains("actions/checkout"), "{workflow}");
     assert!(workflow.contains("cargo test --all-features"), "{workflow}");
+}
+
+#[test]
+fn scaffolds_github_ci_with_current_action_versions() {
+    let parent = tempdir().unwrap();
+    let templates = ProjectTemplates { ci: true };
+
+    let project = create_project_with_templates(
+        "ci-app",
+        parent.path(),
+        &NewOptions::default(),
+        &ProjectMetadata::default(),
+        &templates,
+    )
+    .unwrap();
+
+    let workflow = fs::read_to_string(project.join(".github/workflows/ci.yml")).unwrap();
+    assert!(workflow.contains("actions/checkout@v7"), "{workflow}");
+    assert!(
+        workflow.contains("dtolnay/rust-toolchain@stable"),
+        "{workflow}"
+    );
 }
 
 #[test]
