@@ -323,7 +323,9 @@ Command::new("app")
 Flags can be collected under a heading in `--help` with
 `.flag_group(Group::new("network", "Network"))` and `.help_group("network")` on
 each flag. Groups render after ungrouped flags in `Group::order` order;
-referencing an unknown group fails validation.
+referencing an unknown group fails validation. Flag constraint groups
+(`required_together`, `one_required`, `mutually_exclusive`) accept canonical
+flag names or long aliases.
 
 ## Status
 

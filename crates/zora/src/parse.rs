@@ -415,7 +415,7 @@ impl Command {
             }
         }
 
-        check_flag_constraints(current, &flag_values)
+        check_flag_constraints(current, &inherited, &flag_values)
             .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
 
         if let Some(message) = &current.deprecated {
@@ -461,10 +461,11 @@ fn version_request(path: &[String]) -> Parsed {
 
 fn check_flag_constraints(
     current: &Command,
+    inherited: &[&Flag],
     values: &HashMap<String, Vec<ParsedValue>>,
 ) -> std::result::Result<(), Error> {
     for group in &current.required_together {
-        let provided = provided_count(values, group);
+        let provided = provided_count(values, group, current, inherited);
         if provided > 0 && provided < group.len() {
             return Err(usage(format!(
                 "the flags {} must be used together",
@@ -474,7 +475,7 @@ fn check_flag_constraints(
     }
 
     for group in &current.one_required {
-        if provided_count(values, group) == 0 {
+        if provided_count(values, group, current, inherited) == 0 {
             return Err(usage(format!(
                 "one of the flags {} is required",
                 format_flag_names(group)
@@ -483,7 +484,7 @@ fn check_flag_constraints(
     }
 
     for group in &current.mutually_exclusive {
-        if provided_count(values, group) > 1 {
+        if provided_count(values, group, current, inherited) > 1 {
             return Err(usage(format!(
                 "the flags {} cannot be used together",
                 format_flag_names(group)
@@ -494,11 +495,23 @@ fn check_flag_constraints(
     Ok(())
 }
 
-fn provided_count(values: &HashMap<String, Vec<ParsedValue>>, group: &[String]) -> usize {
+fn provided_count(
+    values: &HashMap<String, Vec<ParsedValue>>,
+    group: &[String],
+    current: &Command,
+    inherited: &[&Flag],
+) -> usize {
     group
         .iter()
         .filter(|name| {
-            values.get(*name).is_some_and(|parsed| {
+            let canonical = current
+                .flags
+                .iter()
+                .chain(current.persistent_flags.iter())
+                .chain(inherited.iter().copied())
+                .find(|flag| flag.name == **name || flag.aliases.iter().any(|alias| alias == *name))
+                .map_or_else(|| name.as_str(), |flag| flag.name.as_str());
+            values.get(canonical).is_some_and(|parsed| {
                 parsed.iter().any(|value| {
                     matches!(value.source, ValueSource::CommandLine | ValueSource::Env)
                 })

@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -43,6 +44,20 @@ fn benchmarks(criterion: &mut Criterion) {
             let mut output = Vec::with_capacity(1024);
             command.render_help_to(&mut output).unwrap();
             black_box(output);
+        });
+    });
+
+    criterion.bench_function("complete subcommands", |bencher| {
+        bencher.iter(|| {
+            let result = command.complete_from([OsString::from("s")]);
+            black_box(result);
+        });
+    });
+
+    criterion.bench_function("complete flags", |bencher| {
+        bencher.iter(|| {
+            let result = command.complete_from([OsString::from("--")]);
+            black_box(result);
         });
     });
 }

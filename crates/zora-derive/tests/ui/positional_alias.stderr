@@ -1,0 +1,6 @@
+error: short, global, default, default_missing, hidden, env, value_delimiter, deprecated, value_name, value_parser, help_group, alias, and annotation are not supported on positional arguments
+ --> tests/ui/positional_alias.rs:7:5
+  |
+7 | /     #[zora(positional, alias = "file-alias")]
+8 | |     file: String,
+  | |________________^
