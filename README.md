@@ -19,7 +19,7 @@ cobra.
 - Lifecycle hooks: persistent pre-run (root → leaf), pre-run, action,
   post-run, persistent post-run (leaf → root).
 - Automatic help with groups, aliases, examples, colors, Unicode-aware
-  alignment, and terminal-width wrapping.
+  alignment, and terminal-width wrapping that handles CJK text.
 - Shell completion for bash, zsh, fish, and PowerShell, with dynamic callbacks.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands/flags,
   custom flag value placeholders, prefix matching, and command groups.

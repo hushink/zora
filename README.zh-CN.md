@@ -16,7 +16,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
   （`get_one` / `get_many` / `try_get_*`）。
 - 生命周期钩子：persistent pre-run（根 → 叶）、pre-run、action、post-run、
   persistent post-run（叶 → 根）。
-- 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、终端宽度折行。
+- 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、对 CJK 友好的终端宽度折行。
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
 - did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、前缀匹配、命令分组。
 - 可选 `async` handler，不绑定任何 runtime。

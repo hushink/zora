@@ -46,6 +46,33 @@ fn aligns_wide_characters_by_display_width() {
 }
 
 #[test]
+fn wraps_long_descriptions_without_spaces() {
+    let command = Command::new("app")
+        .term_width(20)
+        .color_choice(ColorChoice::Never)
+        .disable_help_command()
+        .disable_completion_command()
+        .subcommand(
+            Command::new("serve")
+                .about("这是一个很长的中文描述需要在终端宽度内自动折行显示")
+                .action(|_| Ok(())),
+        );
+
+    let text = render(&command);
+
+    let expected = format!("  serve  这是一个很\n{}{}", " ".repeat(9), "长的中文描");
+    assert!(text.contains(&expected), "{text}");
+
+    for line in text.lines().filter(|line| !line.is_ascii()) {
+        let width: usize = line
+            .chars()
+            .map(|character| if character.is_ascii() { 1 } else { 2 })
+            .sum();
+        assert!(width <= 20, "line exceeds width: {line:?} ({width})");
+    }
+}
+
+#[test]
 fn wraps_long_descriptions_at_term_width() {
     let command = Command::new("app")
         .term_width(40)

@@ -730,18 +730,32 @@ fn write_rows(
 }
 
 fn wrap_words(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
     let mut lines = Vec::new();
     let mut current = String::new();
 
     for word in text.split_whitespace() {
+        let word_width = display_width(word);
         if current.is_empty() {
-            current.push_str(word);
-        } else if display_width(&current) + 1 + display_width(word) <= width {
+            if word_width <= width {
+                current.push_str(word);
+            } else {
+                let mut chunks = split_long_word(word, width);
+                current = chunks.pop().unwrap_or_default();
+                lines.extend(chunks);
+            }
+        } else if display_width(&current) + 1 + word_width <= width {
             current.push(' ');
             current.push_str(word);
         } else {
             lines.push(std::mem::take(&mut current));
-            current.push_str(word);
+            if word_width <= width {
+                current.push_str(word);
+            } else {
+                let mut chunks = split_long_word(word, width);
+                current = chunks.pop().unwrap_or_default();
+                lines.extend(chunks);
+            }
         }
     }
 
@@ -754,6 +768,32 @@ fn wrap_words(text: &str, width: usize) -> Vec<String> {
     lines
 }
 
+fn split_long_word(word: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut chunks = Vec::new();
+    let mut chunk = String::new();
+    let mut chunk_width = 0usize;
+
+    for character in word.chars() {
+        let character_width = char_display_width(character);
+        if !chunk.is_empty() && chunk_width + character_width > width {
+            chunks.push(std::mem::take(&mut chunk));
+            chunk_width = 0;
+        }
+        chunk.push(character);
+        chunk_width += character_width;
+        if chunk_width >= width {
+            chunks.push(std::mem::take(&mut chunk));
+            chunk_width = 0;
+        }
+    }
+
+    if !chunk.is_empty() {
+        chunks.push(chunk);
+    }
+    chunks
+}
+
 #[cfg(feature = "color")]
 fn display_width(text: &str) -> usize {
     unicode_width::UnicodeWidthStr::width(text)
@@ -762,6 +802,16 @@ fn display_width(text: &str) -> usize {
 #[cfg(not(feature = "color"))]
 fn display_width(text: &str) -> usize {
     text.chars().count()
+}
+
+#[cfg(feature = "color")]
+fn char_display_width(character: char) -> usize {
+    unicode_width::UnicodeWidthChar::width(character).unwrap_or(0)
+}
+
+#[cfg(not(feature = "color"))]
+fn char_display_width(_character: char) -> usize {
+    1
 }
 
 #[cfg(feature = "color")]

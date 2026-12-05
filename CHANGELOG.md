@@ -84,7 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `persistent_post_run` with short-circuiting errors.
 - Help rendering with groups, aliases, examples, long descriptions,
   required/default/possible-value annotations, sorting toggles, colors,
-  Unicode-width alignment, and terminal-width wrapping.
+  Unicode-width alignment, and terminal-width wrapping that also breaks
+  overlong unspaced text such as CJK descriptions.
 - Built-in help, completion, and version flags/subcommands with opt-out
   switches. Subcommands that define a version accept `--version` and print
   their own version line.
