@@ -172,7 +172,11 @@ pub(crate) fn report_error(
         return error.exit_code();
     }
 
-    let _ = writeln!(err, "error: {error}");
+    if command.error_prefix.is_empty() {
+        let _ = writeln!(err, "{error}");
+    } else {
+        let _ = writeln!(err, "{} {error}", command.error_prefix);
+    }
     if !command.silence_usage && matches!(&error, Error::Usage(_) | Error::Build(_)) {
         let path = match &error {
             Error::Usage(usage) => usage.path(),

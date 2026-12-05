@@ -1,5 +1,40 @@
 use zora::{Command, Flag, ValueParser};
-use zora_doc::{render_man, render_man_with_inherited};
+use zora_doc::{ManOptions, render_man, render_man_with_inherited, render_man_with_options};
+
+#[test]
+fn renders_custom_man_metadata() {
+    let options = ManOptions::new()
+        .section("8")
+        .date("2026-12-05")
+        .source("zora 0.2.0")
+        .manual("System Administration");
+
+    let page = render_man_with_options(&Command::new("app").about("Demo"), &options);
+
+    assert!(
+        page.starts_with(".TH APP 8 \"2026-12-05\" \"zora 0.2.0\" \"System Administration\"\n"),
+        "{page}"
+    );
+}
+
+#[test]
+fn default_man_metadata_is_unchanged() {
+    let page = render_man(&Command::new("app"));
+
+    assert!(page.starts_with(".TH APP 1\n"), "{page}");
+}
+
+#[test]
+fn escapes_quotes_in_man_metadata() {
+    let options = ManOptions::new().source(r#"zora "quoted""#);
+
+    let page = render_man_with_options(&Command::new("app"), &options);
+
+    assert!(
+        page.starts_with(".TH APP 1 \"\" \"zora \\\"quoted\\\"\" \"\"\n"),
+        "{page}"
+    );
+}
 
 fn demo() -> Command {
     Command::new("app")

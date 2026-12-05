@@ -1,8 +1,26 @@
 use tempfile::tempdir;
 use zora::{Command, Flag, ValueParser};
 use zora_doc::{
-    write_man_tree, write_man_tree_nested, write_markdown_tree, write_markdown_tree_nested,
+    ManOptions, write_man_tree, write_man_tree_nested, write_man_tree_with_options,
+    write_markdown_tree, write_markdown_tree_nested,
 };
+
+#[test]
+fn writes_man_tree_with_custom_section() {
+    let directory = tempdir().unwrap();
+
+    let written =
+        write_man_tree_with_options(&demo(), directory.path(), &ManOptions::new().section("8"))
+            .unwrap();
+
+    let root = written
+        .iter()
+        .find(|path| path.ends_with("app.8"))
+        .expect("app.8");
+    let page = std::fs::read_to_string(root).unwrap();
+
+    assert!(page.starts_with(".TH APP 8\n"), "{page}");
+}
 
 fn demo() -> Command {
     Command::new("app")

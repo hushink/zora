@@ -2,7 +2,7 @@ use crate::{
     BuildError, ColorChoice, Ctx, Error, ExitCode, Flag, Group, HelpRenderer, HelpSection,
     Invocation, Positional, UsageError, UsageRenderer,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::io::Write;
 
@@ -38,8 +38,10 @@ pub struct Command {
     pub(crate) prefix_matching: bool,
     pub(crate) silence_errors: bool,
     pub(crate) silence_usage: bool,
+    pub(crate) error_prefix: String,
     pub(crate) disable_flag_parsing: bool,
     pub(crate) allow_unknown_flags: bool,
+    pub(crate) ignore_unknown_flags: bool,
     pub(crate) aliases: Vec<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -56,6 +58,7 @@ pub struct Command {
     pub(crate) mutually_exclusive: Vec<Vec<String>>,
     pub(crate) groups: Vec<Group>,
     pub(crate) group_id: Option<String>,
+    pub(crate) annotations: BTreeMap<String, String>,
     pub(crate) duplicate_handler: bool,
     pub(crate) action: Option<Action>,
     pub(crate) persistent_pre_run: Option<Action>,
@@ -186,8 +189,10 @@ impl Command {
             prefix_matching: false,
             silence_errors: false,
             silence_usage: false,
+            error_prefix: "error:".to_owned(),
             disable_flag_parsing: false,
             allow_unknown_flags: false,
+            ignore_unknown_flags: false,
             aliases: Vec::new(),
             hidden: false,
             deprecated: None,
@@ -204,6 +209,7 @@ impl Command {
             mutually_exclusive: Vec::new(),
             groups: Vec::new(),
             group_id: None,
+            annotations: BTreeMap::new(),
             duplicate_handler: false,
             action: None,
             persistent_pre_run: None,
@@ -354,6 +360,17 @@ impl Command {
         self
     }
 
+    /// Sets the prefix used for error messages.
+    pub fn error_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.error_prefix = prefix.into();
+        self
+    }
+
+    /// Returns the error message prefix.
+    pub fn error_prefix_text(&self) -> &str {
+        &self.error_prefix
+    }
+
     /// Stops parsing flags and subcommands once this command is selected.
     ///
     /// Every remaining token, including `--`, is collected as a positional
@@ -371,6 +388,16 @@ impl Command {
     /// passed through as one positional token.
     pub fn allow_unknown_flags(mut self) -> Self {
         self.allow_unknown_flags = true;
+        self
+    }
+
+    /// Ignores unknown flags instead of rejecting them.
+    ///
+    /// Known flags still parse normally. Unknown flags do not consume a
+    /// following value, and a short cluster containing an unknown shorthand is
+    /// ignored as a whole.
+    pub fn ignore_unknown_flags(mut self) -> Self {
+        self.ignore_unknown_flags = true;
         self
     }
 
@@ -712,6 +739,17 @@ impl Command {
         self
     }
 
+    /// Adds arbitrary metadata to this command.
+    pub fn annotation(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.annotations.insert(key.into(), value.into());
+        self
+    }
+
+    /// Returns the command's annotations.
+    pub fn annotations(&self) -> &BTreeMap<String, String> {
+        &self.annotations
+    }
+
     /// Adds a flag local to this command.
     pub fn flag(mut self, flag: Flag) -> Self {
         self.flags.push(flag);
@@ -811,6 +849,12 @@ impl Command {
     }
 
     fn validate_self(&self, path: &[String], inherited: &[&Flag]) -> Result<(), BuildError> {
+        if self.allow_unknown_flags && self.ignore_unknown_flags {
+            return Err(BuildError::new(
+                path,
+                "allow_unknown_flags and ignore_unknown_flags cannot be used together",
+            ));
+        }
         self.validate_name_and_subcommands(path)?;
         self.validate_flags(path, inherited)?;
         self.validate_flag_constraints(path, inherited)?;
