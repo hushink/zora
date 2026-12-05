@@ -94,8 +94,9 @@ ignore other merges. Do not bump versions manually outside a release PR.
 crate writes the shared changelog: its `changelog_include` list folds the
 commits of `zora-derive`, `zora-doc`, and `zora-cli` into the same release
 section, so `CHANGELOG.md` has one section per release instead of four
-duplicates. The companion crates' GitHub release notes link to the main
-changelog.
+duplicates. Only the `zora` GitHub release is marked latest; the companion
+crates use `git_release_latest = false` and their release notes link to the
+main changelog.
 
 The release workflow derives the publishable crate list from `cargo metadata`,
 so a new workspace crate is detected without editing the workflow. Its first
