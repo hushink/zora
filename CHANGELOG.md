@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Matches`.
 - Property-based parser tests covering flag presence, short clusters, `--`
   terminator behavior, and panic freedom for arbitrary tokens.
+- A bash end-to-end test that sources the generated completion script and
+  exercises the `__complete` protocol.
 - Core introspection accessors for command, flag, and positional metadata.
 - `Command::usage_for_path` returns the full usage line for a command path.
 - `zora-doc`: generated subcommand pages show full invocation paths in usage
