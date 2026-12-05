@@ -482,18 +482,6 @@ fn validate_name(name: &str) -> io::Result<()> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::utc_year_from_days;
-
-    #[test]
-    fn computes_civil_years_from_unix_days() {
-        assert_eq!(utc_year_from_days(0), 1970);
-        assert_eq!(utc_year_from_days(19_723), 2024);
-        assert_eq!(utc_year_from_days(20_000), 2024);
-    }
-}
-
 fn git_init(directory: &Path) -> io::Result<()> {
     let output = Command::new("git")
         .arg("init")
@@ -508,5 +496,17 @@ fn git_init(directory: &Path) -> io::Result<()> {
             "git init failed: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utc_year_from_days;
+
+    #[test]
+    fn computes_civil_years_from_unix_days() {
+        assert_eq!(utc_year_from_days(0), 1970);
+        assert_eq!(utc_year_from_days(19_723), 2024);
+        assert_eq!(utc_year_from_days(20_000), 2024);
     }
 }
