@@ -292,6 +292,8 @@ Command::new("app")
 `zora-cli` 负责项目脚手架。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。
+依赖许可证、安全公告与来源通过 `cargo deny check` 检查（配置见 `deny.toml`），
+Dependabot 负责更新 Cargo 依赖与 GitHub Actions。
 
 发布由 release-plz 与 crates.io 信任发布自动完成；仓库配置与发布流程见
 [RELEASING.md](RELEASING.md)。
