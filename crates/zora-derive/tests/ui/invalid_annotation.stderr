@@ -1,0 +1,5 @@
+error: annotation must use "key=value"
+ --> tests/ui/invalid_annotation.rs:6:8
+  |
+6 | #[zora(annotation = "missing-equals")]
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -296,6 +296,8 @@ Command::new("app")
 可用 `.flag_group(Group::new("network", "Network"))` 与每个 flag 上的
 `.help_group("network")` 在 `--help` 中按标题归类。分组会排在未分组 flag
 之后，并按 `Group::order` 排序；引用不存在的分组会导致校验失败。
+flag 约束组（`required_together`、`one_required`、`mutually_exclusive`）
+接受规范 flag 名或长别名。
 
 ## 状态
 

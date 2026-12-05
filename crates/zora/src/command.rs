@@ -2,7 +2,7 @@ use crate::{
     BuildError, ColorChoice, Ctx, Error, ExitCode, Flag, Group, HelpRenderer, HelpSection,
     Invocation, Positional, UsageError, UsageRenderer,
 };
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::Write;
 
@@ -1237,13 +1237,17 @@ impl Command {
         path: &[String],
         inherited: &[&Flag],
     ) -> Result<(), BuildError> {
-        let known: HashSet<&str> = self
+        let mut known: HashMap<&str, &str> = HashMap::new();
+        for flag in self
             .flags
             .iter()
             .chain(self.persistent_flags.iter())
             .chain(inherited.iter().copied())
-            .map(|flag| flag.name.as_str())
-            .collect();
+        {
+            for name in flag_long_names(flag) {
+                known.insert(name, flag.name.as_str());
+            }
+        }
 
         let groups = self
             .required_together
@@ -1259,13 +1263,13 @@ impl Command {
             }
             let mut seen = HashSet::new();
             for name in group {
-                if !known.contains(name.as_str()) {
+                let Some(canonical) = known.get(name.as_str()).copied() else {
                     return Err(BuildError::new(
                         path,
                         format!("flag constraint references unknown flag '--{name}'"),
                     ));
-                }
-                if !seen.insert(name.as_str()) {
+                };
+                if !seen.insert(canonical) {
                     return Err(BuildError::new(
                         path,
                         format!("flag constraint group repeats '--{name}'"),
