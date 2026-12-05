@@ -26,6 +26,7 @@ unicode-width = { version = "0.2", optional = true }
 [dev-dependencies]
 criterion = "0.5"
 insta = "1"
+proptest = "1"
 
 [[bench]]
 name = "command"
