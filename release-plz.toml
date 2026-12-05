@@ -1,0 +1,40 @@
+# Release automation configuration.
+#
+# `release-pr` prepares the next release and updates CHANGELOG.md; `release`
+# publishes only when the merged commit belongs to a release PR
+# (`release_always = false`, GitHub only). Merge release PRs with a merge
+# commit, not squash or rebase.
+[workspace]
+allow_dirty = false
+changelog_path = "CHANGELOG.md"
+# Only `zora` writes the shared changelog. The companion crates disable their
+# changelog so the file contains one section per release instead of duplicates.
+changelog_update = false
+pr_branch_prefix = "release-plz-"
+release_always = false
+repo_url = "https://github.com/hushink/zora"
+# Keep versions controlled by Conventional Commits while the API is pre-1.0.
+semver_check = false
+
+# All publishable crates share one version and are released together.
+[[package]]
+name = "zora"
+changelog_update = true
+# Fold the companion crates' commits into zora's entry.
+changelog_include = ["zora-derive", "zora-doc", "zora-cli"]
+version_group = "zora"
+
+[[package]]
+name = "zora-derive"
+git_release_body = "See the [zora changelog](https://github.com/hushink/zora/blob/main/CHANGELOG.md)."
+version_group = "zora"
+
+[[package]]
+name = "zora-doc"
+git_release_body = "See the [zora changelog](https://github.com/hushink/zora/blob/main/CHANGELOG.md)."
+version_group = "zora"
+
+[[package]]
+name = "zora-cli"
+git_release_body = "See the [zora changelog](https://github.com/hushink/zora/blob/main/CHANGELOG.md)."
+version_group = "zora"

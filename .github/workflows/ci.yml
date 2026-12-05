@@ -38,3 +38,13 @@ jobs:
       - run: cargo doc --workspace --all-features --no-deps --lib
         env:
           RUSTDOCFLAGS: -D warnings
+
+  ci-success:
+    name: CI success
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the test matrix
+        if: needs.test.result != 'success'
+        run: exit 1

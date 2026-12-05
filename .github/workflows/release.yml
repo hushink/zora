@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release-plz-pr:
+    name: Release-plz PR
+    runs-on: ubuntu-latest
+    if: github.repository_owner == 'hushink' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: release-plz-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Run release-plz release-pr
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        with:
+          command: release-pr
+          version: 0.4.3
+        env:
+          # A PAT is required so the release PR triggers CI and can satisfy
+          # branch protection. GITHUB_TOKEN-created PRs do not run workflows.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+
+  release-plz-release:
+    name: Release-plz release
+    runs-on: ubuntu-latest
+    if: github.repository_owner == 'hushink' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Detect unpublished crates
+        id: bootstrap
+        shell: bash
+        run: |
+          missing=false
+          for crate in zora zora-derive zora-doc zora-cli; do
+            if ! curl -fsS \
+              -H 'User-Agent: zora-release-workflow (https://github.com/hushink/zora)' \
+              "https://crates.io/api/v1/crates/${crate}" >/dev/null; then
+              missing=true
+            fi
+          done
+          echo "required=${missing}" >> "$GITHUB_OUTPUT"
+
+      # crates.io does not allow the first publish of a new crate through
+      # trusted publishing. This step uses a short-lived bootstrap token and is
+      # skipped once all four crates exist on crates.io.
+      - name: Release with first-publish token
+        if: steps.bootstrap.outputs.required == 'true'
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        with:
+          command: release
+          version: 0.4.3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+      # Once every crate exists, do not pass CARGO_REGISTRY_TOKEN: release-plz
+      # exchanges the GitHub OIDC token via crates.io trusted publishing.
+      - name: Release with trusted publishing
+        if: steps.bootstrap.outputs.required == 'false'
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        with:
+          command: release
+          version: 0.4.3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
