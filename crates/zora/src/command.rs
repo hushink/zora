@@ -1,6 +1,6 @@
 use crate::{
-    BuildError, ColorChoice, Ctx, Error, ExitCode, Flag, Group, HelpSection, Invocation,
-    Positional, UsageError,
+    BuildError, ColorChoice, Ctx, Error, ExitCode, Flag, Group, HelpRenderer, HelpSection,
+    Invocation, Positional, UsageError, UsageRenderer,
 };
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -27,6 +27,8 @@ pub struct Command {
     pub(crate) color: ColorChoice,
     pub(crate) term_width: Option<usize>,
     pub(crate) help_sections: Vec<HelpSection>,
+    pub(crate) help_renderer: Option<Box<dyn HelpRenderer>>,
+    pub(crate) usage_renderer: Option<Box<dyn UsageRenderer>>,
     pub(crate) help_flag_enabled: bool,
     pub(crate) help_command_enabled: bool,
     pub(crate) completion_command_enabled: bool,
@@ -173,6 +175,8 @@ impl Command {
                 HelpSection::Flags,
                 HelpSection::GlobalFlags,
             ],
+            help_renderer: None,
+            usage_renderer: None,
             help_flag_enabled: true,
             help_command_enabled: true,
             completion_command_enabled: true,
@@ -279,6 +283,18 @@ impl Command {
         I: IntoIterator<Item = HelpSection>,
     {
         self.help_sections = sections.into_iter().collect();
+        self
+    }
+
+    /// Sets a custom help renderer for this command and its descendants.
+    pub fn help_renderer(mut self, renderer: impl HelpRenderer + 'static) -> Self {
+        self.help_renderer = Some(Box::new(renderer));
+        self
+    }
+
+    /// Sets a custom usage renderer for this command and its descendants.
+    pub fn usage_renderer(mut self, renderer: impl UsageRenderer + 'static) -> Self {
+        self.usage_renderer = Some(Box::new(renderer));
         self
     }
 

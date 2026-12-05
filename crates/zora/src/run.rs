@@ -174,14 +174,11 @@ pub(crate) fn report_error(
 
     let _ = writeln!(err, "error: {error}");
     if !command.silence_usage && matches!(&error, Error::Usage(_) | Error::Build(_)) {
-        let usage_line = match &error {
-            Error::Usage(usage) => usage
-                .path()
-                .and_then(|path| command.usage_for_path_line(path)),
+        let path = match &error {
+            Error::Usage(usage) => usage.path(),
             _ => None,
-        }
-        .unwrap_or_else(|| command.usage_line());
-        let _ = writeln!(err, "{usage_line}");
+        };
+        let _ = command.render_error_usage_to(path, err);
     }
     if matches!(&error, Error::Runtime(_)) {
         let mut source = std::error::Error::source(&error);
