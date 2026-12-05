@@ -90,6 +90,11 @@ crates and uses the bootstrap token again.
 Only release PR merges publish: `release_always = false` makes the release job
 ignore other merges. Do not bump versions manually outside a release PR.
 
+The `Release-plz PR` job depends on `Release-plz release`, so publishing and
+tag creation finish before release-plz computes the next version. Without that
+ordering, the PR job can race the release job, see the just-merged feature
+commit as unreleased, and open a duplicate release PR.
+
 `release-plz.toml` keeps all four crates in one version group. Only the `zora`
 crate writes the shared changelog: its `changelog_include` list folds the
 commits of `zora-derive`, `zora-doc`, and `zora-cli` into the same release
