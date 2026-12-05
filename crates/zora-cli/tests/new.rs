@@ -4,7 +4,8 @@ use std::process::Command;
 
 use tempfile::tempdir;
 use zora_cli::{
-    NewOptions, ProjectMetadata, create_project, create_project_with_metadata, plan_project,
+    NewOptions, ProjectMetadata, ProjectTemplates, create_project, create_project_with_metadata,
+    create_project_with_templates, plan_project, plan_project_with_templates,
 };
 
 #[test]
@@ -202,6 +203,48 @@ fn plan_rejects_invalid_project_names() {
     assert!(
         error.to_string().contains("invalid project name"),
         "{error}"
+    );
+}
+
+#[test]
+fn scaffolds_github_ci_workflow() {
+    let parent = tempdir().unwrap();
+    let templates = ProjectTemplates { ci: true };
+
+    let project = create_project_with_templates(
+        "ci-app",
+        parent.path(),
+        &NewOptions::default(),
+        &ProjectMetadata::default(),
+        &templates,
+    )
+    .unwrap();
+
+    let workflow = fs::read_to_string(project.join(".github/workflows/ci.yml")).unwrap();
+    assert!(workflow.contains("name: CI"), "{workflow}");
+    assert!(workflow.contains("actions/checkout"), "{workflow}");
+    assert!(workflow.contains("cargo test --all-features"), "{workflow}");
+}
+
+#[test]
+fn plans_github_ci_workflow_without_writing() {
+    let parent = tempdir().unwrap();
+    let templates = ProjectTemplates { ci: true };
+
+    let plan = plan_project_with_templates(
+        "ci-app",
+        parent.path(),
+        &NewOptions::default(),
+        &ProjectMetadata::default(),
+        &templates,
+    )
+    .unwrap();
+
+    assert!(!plan.directory().exists());
+    assert!(
+        plan.files()
+            .iter()
+            .any(|file| file.path() == Path::new(".github/workflows/ci.yml"))
     );
 }
 

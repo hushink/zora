@@ -16,6 +16,10 @@ fn main() -> zora::ExitCode {
                 )
                 .flag(Flag::new("git", ValueParser::bool()).help("Initialize a git repository"))
                 .flag(
+                    Flag::new("ci", ValueParser::bool())
+                        .help("Generate a GitHub Actions CI workflow"),
+                )
+                .flag(
                     Flag::new("dry-run", ValueParser::bool())
                         .help("Print files without creating the project"),
                 )
@@ -53,6 +57,9 @@ fn main() -> zora::ExitCode {
                         author: ctx.matches.get_one::<String>("author").cloned(),
                         license: ctx.matches.get_one::<String>("license").cloned(),
                     };
+                    let templates = zora_cli::ProjectTemplates {
+                        ci: ctx.matches.get_flag("ci"),
+                    };
 
                     let parent = ctx
                         .matches
@@ -61,11 +68,12 @@ fn main() -> zora::ExitCode {
                         .unwrap_or_else(|| Path::new("."));
 
                     if ctx.matches.get_flag("dry-run") {
-                        return match zora_cli::plan_project(
+                        return match zora_cli::plan_project_with_templates(
                             &name.to_string_lossy(),
                             parent,
                             &options,
                             &metadata,
+                            &templates,
                         ) {
                             Ok(plan) => {
                                 println!("Would create project at {}", plan.directory().display());
@@ -78,11 +86,12 @@ fn main() -> zora::ExitCode {
                         };
                     }
 
-                    match zora_cli::create_project_with_metadata(
+                    match zora_cli::create_project_with_templates(
                         &name.to_string_lossy(),
                         parent,
                         &options,
                         &metadata,
+                        &templates,
                     ) {
                         Ok(path) => {
                             println!("Created project at {}", path.display());
