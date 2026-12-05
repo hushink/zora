@@ -57,8 +57,17 @@ jobs:
         id: bootstrap
         shell: bash
         run: |
+          set -euo pipefail
+          mapfile -t crates < <(
+            cargo metadata --no-deps --format-version 1 \
+              | jq -r '.packages[] | select(.publish == null or ((.publish // []) | index("crates-io") != null)) | .name'
+          )
+          if [ "${#crates[@]}" -eq 0 ]; then
+            echo "No publishable crates found in the workspace" >&2
+            exit 1
+          fi
           missing=false
-          for crate in zora zora-derive zora-doc zora-cli; do
+          for crate in "${crates[@]}"; do
             if ! curl -fsS \
               -H 'User-Agent: zora-release-workflow (https://github.com/hushink/zora)' \
               "https://crates.io/api/v1/crates/${crate}" >/dev/null; then

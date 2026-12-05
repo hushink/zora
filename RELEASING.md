@@ -5,9 +5,10 @@ generation, tags, GitHub releases, and crates.io publishing. `main` is
 protected: changes reach it only through pull requests, and every release is
 published by merging a release-plz PR.
 
-The first release uses a short-lived crates.io API token because crates.io does
-not allow the first publish of a new crate through trusted publishing. Every
-later release uses crates.io trusted publishing (GitHub OIDC).
+The first publish of any crate uses a short-lived crates.io API token because
+crates.io does not allow a new crate's first publish through trusted publishing.
+The token is retained so a newly added crate can take the same path; subsequent
+releases use crates.io trusted publishing (GitHub OIDC).
 
 ## One-time repository setup
 
@@ -16,7 +17,7 @@ later release uses crates.io trusted publishing (GitHub OIDC).
 | Secret | Purpose | Lifetime |
 | --- | --- | --- |
 | `RELEASE_PLZ_TOKEN` | Fine-grained PAT for release PR creation. Needs **Contents: Read and write** and **Pull requests: Read and write** on `hushink/zora`. A PAT is required so the release PR triggers CI and can satisfy branch protection. | Rotate on expiry. |
-| `CARGO_REGISTRY_TOKEN` | crates.io API token with `publish-new` and `publish-update` scopes. Used only while any crate is absent from crates.io. | Delete after trusted publishing is configured. |
+| `CARGO_REGISTRY_TOKEN` | crates.io API token with `publish-new` and `publish-update` scopes. Used only while a publishable crate is absent from crates.io. | Keep as the first-publish fallback for new crates. |
 
 Add both before the first push. If the first **Release** run happens without
 them, add the secrets and re-run the workflow from the Actions tab.
@@ -68,8 +69,10 @@ and the release is skipped or can race.
    - Add a GitHub publisher with repository `hushink/zora`, workflow
      `release.yml`, and no environment.
    - Repeat for `zora`, `zora-derive`, `zora-doc`, and `zora-cli`.
-5. Delete the `CARGO_REGISTRY_TOKEN` secret. The trusted-publishing step is used
-   automatically once every crate exists.
+5. Keep `CARGO_REGISTRY_TOKEN`. The four existing crates now use trusted
+   publishing; the token is only used for the first publish of a crate added
+   later. Configure trusted publishing for each new crate after its first
+   publish.
 
 If the first publish is interrupted after some crates are published, keep
 `CARGO_REGISTRY_TOKEN` in place. The next run detects the remaining missing
@@ -93,6 +96,11 @@ commits of `zora-derive`, `zora-doc`, and `zora-cli` into the same release
 section, so `CHANGELOG.md` has one section per release instead of four
 duplicates. The companion crates' GitHub release notes link to the main
 changelog.
+
+The release workflow derives the publishable crate list from `cargo metadata`,
+so a new workspace crate is detected without editing the workflow. Its first
+publish uses `CARGO_REGISTRY_TOKEN`; configure trusted publishing for it
+afterward.
 
 `semver_check` is intentionally disabled while the API is pre-1.0; bump
 versions through Conventional Commits (`feat:`, `fix:`, `feat!:`).
