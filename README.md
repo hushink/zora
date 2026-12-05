@@ -30,7 +30,8 @@ cobra.
   passthrough, prefix matching, command groups, and command/flag annotations.
 - Opt-in `async` handlers with no runtime dependency.
 - Companion crates: `zora-derive` for derives, `zora-doc` for Markdown, man
-  page, and YAML generation, and `zora-cli` for project scaffolding.
+  page, YAML, and reStructuredText generation, and `zora-cli` for project
+  scaffolding.
 - Core has **zero third-party dependencies** when built with
   `--no-default-features`.
 
@@ -241,18 +242,20 @@ fn main() -> zora::ExitCode {
 
 ## Documentation generation
 
-`zora-doc` renders Markdown, roff man pages, and YAML descriptions, and writes
-a tree for every visible command. Subcommand pages list persistent flags
-inherited from their ancestors.
+`zora-doc` renders Markdown, roff man pages, YAML descriptions, and
+reStructuredText, and writes a tree for every visible command. Subcommand pages
+list persistent flags inherited from their ancestors.
 
 ```rust
 zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
 zora_doc::write_yaml_tree(&App::command(), "target/yaml")?;
+zora_doc::write_rest_tree(&App::command(), "target/rest")?;
 ```
 
 `render_yaml` produces a machine-readable description with command metadata,
-arguments, options, inherited options, and direct subcommands.
+arguments, options, inherited options, and direct subcommands. `render_rest`
+produces reStructuredText suitable for Sphinx documentation.
 
 Use `render_man_with_options` or `write_man_tree_with_options` with
 `ManOptions` to set the man section, date, source, and manual name.
@@ -264,6 +267,7 @@ deeper descendants are then placed in parent-named directories.
 zora_doc::write_markdown_tree_nested(&App::command(), "target/docs")?;
 zora_doc::write_man_tree_nested(&App::command(), "target/man")?;
 zora_doc::write_yaml_tree_nested(&App::command(), "target/yaml")?;
+zora_doc::write_rest_tree_nested(&App::command(), "target/rest")?;
 ```
 
 ## Feature flags
@@ -292,12 +296,15 @@ Command::new("app")
     .disable_help_flag()
     .disable_help_command()
     .disable_completion_command()
+    .hide_completion_command()       // keep completion usable but hidden
+    .disable_no_desc_flag()          // remove completion --no-descriptions
     .disable_version_flag()
     .enable_prefix_matching()
     .disable_suggestions()
     .silence_usage()                 // omit usage from usage errors
     .silence_errors()                // suppress error output entirely
     .error_prefix("fatal:")          // custom error prefix
+    .flag_error_handler(|_, error| error) // rewrite flag parse errors
     .disable_flag_parsing()          // forward raw arguments (wrapper commands)
     .allow_unknown_flags()           // keep unknown flags as positionals
     .ignore_unknown_flags()          // drop unknown flags
@@ -314,8 +321,8 @@ referencing an unknown group fails validation.
 
 The workspace follows TDD. `zora` covers parsing, validation, help,
 completion, hooks, async execution, and configuration. `zora-doc` generates
-Markdown, man pages, and YAML, `zora-derive` maps structs and enums onto command
-trees, and `zora-cli` scaffolds new projects.
+Markdown, man pages, YAML, and reStructuredText, `zora-derive` maps structs and
+enums onto command trees, and `zora-cli` scaffolds new projects.
 
 Criterion benchmarks cover parsing and help rendering (`cargo bench -p zora`).
 Dependency licenses, advisories, and sources are checked with `cargo deny check`

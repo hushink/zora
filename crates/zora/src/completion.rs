@@ -229,10 +229,15 @@ impl Command {
     /// Renders help for the built-in `completion` subcommand to `writer`.
     pub fn render_completion_help_to(&self, writer: &mut dyn Write) -> io::Result<()> {
         let bin = self.bin_name.as_deref().unwrap_or(&self.name);
+        let no_descriptions = if self.no_desc_flag_enabled {
+            " [--no-descriptions]"
+        } else {
+            ""
+        };
         writeln!(writer, "Generate shell completion scripts.")?;
         writeln!(writer)?;
         writeln!(writer, "Usage:")?;
-        writeln!(writer, "  {bin} completion <shell> [--no-descriptions]")?;
+        writeln!(writer, "  {bin} completion <shell>{no_descriptions}")?;
         writeln!(writer)?;
         writeln!(writer, "Shells:")?;
         for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
@@ -578,6 +583,7 @@ impl Command {
                 &partial,
                 after_terminator,
                 builtin_completion_shell_seen,
+                self.no_desc_flag_enabled,
             );
         }
 
@@ -695,7 +701,7 @@ impl Command {
                         candidates.push(candidate);
                     }
                 }
-                if completion_builtin_available(current) {
+                if completion_builtin_available(current) && !current.completion_command_hidden {
                     let candidate = Candidate::with_description(
                         "completion",
                         "Generate shell completion scripts",
@@ -771,13 +777,18 @@ fn complete_builtin_completion(
     partial: &str,
     after_terminator: bool,
     shell_seen: bool,
+    no_desc_flag_enabled: bool,
 ) -> CompletionResult {
     if after_terminator {
         return CompletionResult::new(Vec::new(), crate::Directive::Default);
     }
 
     if partial.starts_with("--") {
-        let candidates = ["--help", "--no-descriptions"]
+        let mut flags = vec!["--help"];
+        if no_desc_flag_enabled {
+            flags.push("--no-descriptions");
+        }
+        let candidates = flags
             .into_iter()
             .filter(|value| value.starts_with(partial))
             .map(Candidate::new)
