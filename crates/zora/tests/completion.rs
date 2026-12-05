@@ -254,6 +254,30 @@ fn renders_active_help_lines() {
 }
 
 #[test]
+fn no_desc_completion_omits_descriptions() {
+    let command = Command::new("app").subcommand(
+        Command::new("serve")
+            .about("Start the server")
+            .action(|_| Ok(())),
+    );
+
+    match command
+        .try_parse_from(["app", "__completeNoDesc", "se"])
+        .unwrap()
+    {
+        Parsed::Complete(result) => {
+            assert_eq!(values(&result), ["serve"]);
+            assert_eq!(result.candidates()[0].description(), None);
+
+            let mut output = Vec::new();
+            result.render_to(&mut output).unwrap();
+            assert_eq!(String::from_utf8(output).unwrap(), "serve\n:default\n");
+        }
+        other => panic!("expected completion, got {other:?}"),
+    }
+}
+
+#[test]
 fn double_underscore_complete_is_handled_by_parser() {
     let command = Command::new("app").subcommand(
         Command::new("serve")

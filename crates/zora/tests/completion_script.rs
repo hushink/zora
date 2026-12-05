@@ -153,6 +153,28 @@ fn scripts_handle_active_help() {
 }
 
 #[test]
+fn no_descriptions_scripts_use_no_desc_protocol() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
+        let mut output = Vec::new();
+        command
+            .render_completion_script_to(shell, true, &mut output)
+            .unwrap();
+        let script = String::from_utf8(output).unwrap();
+        assert!(script.contains("__completeNoDesc"), "{shell:?}: {script}");
+    }
+
+    let mut output = Vec::new();
+    command
+        .render_completion_script_to(Shell::Bash, false, &mut output)
+        .unwrap();
+    let script = String::from_utf8(output).unwrap();
+    assert!(script.contains(" __complete "), "{script}");
+    assert!(!script.contains("__completeNoDesc"), "{script}");
+}
+
+#[test]
 fn completion_help_is_available() {
     let command = Command::new("app").action(|_| Ok(()));
 

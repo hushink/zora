@@ -95,6 +95,14 @@ impl CompletionResult {
         &self.active_help
     }
 
+    /// Removes descriptions from all candidates.
+    pub fn without_descriptions(mut self) -> Self {
+        for candidate in &mut self.candidates {
+            candidate.description = None;
+        }
+        self
+    }
+
     /// Returns the completion candidates.
     pub fn candidates(&self) -> &[Candidate] {
         &self.candidates
@@ -242,9 +250,9 @@ impl Command {
     ) -> io::Result<()> {
         let bin = self.bin_name.as_deref().unwrap_or(&self.name);
         let script = match shell {
-            Shell::Bash => bash_script(bin),
-            Shell::Zsh => zsh_script(bin),
-            Shell::Fish => fish_script(bin),
+            Shell::Bash => bash_script(bin, no_descriptions),
+            Shell::Zsh => zsh_script(bin, no_descriptions),
+            Shell::Fish => fish_script(bin, no_descriptions),
             Shell::PowerShell => powershell_script(bin, no_descriptions),
         };
         writer.write_all(script.as_bytes())
@@ -257,7 +265,7 @@ const BASH_SCRIPT: &str = r#"_ZORA_FUNC_() {
     args=("${COMP_WORDS[@]:1:COMP_CWORD-1}" "$cur")
     local out line
     local -a candidates
-    out=$(command "_ZORA_BIN_" __complete "${args[@]}" 2>/dev/null)
+    out=$(command "_ZORA_BIN_" _ZORA_COMPLETE_ "${args[@]}" 2>/dev/null)
     while IFS= read -r line; do
         case "$line" in
             ':nospace') compopt -o nospace ;;
@@ -280,7 +288,7 @@ const ZSH_SCRIPT: &str = r#"_ZORA_FUNC_() {
     local out line value
     local nospace=0 keeporder=0
     args=("${words[@]:1:CURRENT-2}" "${words[CURRENT]}")
-    out=$("_ZORA_BIN_" __complete "${args[@]}" 2>/dev/null)
+    out=$("_ZORA_BIN_" _ZORA_COMPLETE_ "${args[@]}" 2>/dev/null)
     while IFS= read -r line; do
         case "$line" in
             ':nospace') nospace=1 ;;
@@ -311,7 +319,7 @@ const FISH_SCRIPT: &str = r#"function _ZORA_FUNC_
     set -l tokens (commandline -opc)
     set -l current (commandline -ct)
     set -l args $tokens[2..-1] $current
-    for line in ("_ZORA_BIN_" __complete $args 2>/dev/null)
+    for line in ("_ZORA_BIN_" _ZORA_COMPLETE_ $args 2>/dev/null)
         if string match -q ':error *' -- $line
             echo (string replace -r '^:error ' '' -- $line) >&2
             continue
@@ -332,7 +340,7 @@ complete -c _ZORA_BIN_ -f -a '(_ZORA_FUNC_)'
 const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandName '_ZORA_BIN_' -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $elements = $commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.ToString() }
-    $out = & '_ZORA_BIN_' __complete @elements $wordToComplete 2>$null
+    $out = & '_ZORA_BIN_' _ZORA_COMPLETE_ @elements $wordToComplete 2>$null
     foreach ($line in $out) {
         if ($line.StartsWith(':error ')) {
             Write-Error ($line.Substring(7))
@@ -350,24 +358,27 @@ const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandNa
 }
 "#;
 
-fn bash_script(bin: &str) -> String {
+fn bash_script(bin: &str, no_descriptions: bool) -> String {
     let function = completion_function(bin);
     BASH_SCRIPT
         .replace("_ZORA_FUNC_", &function)
+        .replace("_ZORA_COMPLETE_", completion_command(no_descriptions))
         .replace("_ZORA_BIN_", bin)
 }
 
-fn zsh_script(bin: &str) -> String {
+fn zsh_script(bin: &str, no_descriptions: bool) -> String {
     let function = completion_function(bin);
     ZSH_SCRIPT
         .replace("_ZORA_FUNC_", &function)
+        .replace("_ZORA_COMPLETE_", completion_command(no_descriptions))
         .replace("_ZORA_BIN_", bin)
 }
 
-fn fish_script(bin: &str) -> String {
+fn fish_script(bin: &str, no_descriptions: bool) -> String {
     let function = completion_function(bin);
     FISH_SCRIPT
         .replace("_ZORA_FUNC_", &function)
+        .replace("_ZORA_COMPLETE_", completion_command(no_descriptions))
         .replace("_ZORA_BIN_", bin)
 }
 
@@ -379,7 +390,16 @@ fn powershell_script(bin: &str, no_descriptions: bool) -> String {
     };
     POWERSHELL_SCRIPT
         .replace("_ZORA_DESC_", description)
+        .replace("_ZORA_COMPLETE_", completion_command(no_descriptions))
         .replace("_ZORA_BIN_", bin)
+}
+
+fn completion_command(no_descriptions: bool) -> &'static str {
+    if no_descriptions {
+        "__completeNoDesc"
+    } else {
+        "__complete"
+    }
 }
 
 fn completion_function(bin: &str) -> String {

@@ -29,8 +29,8 @@ cobra.
   custom flag value placeholders, environment-variable fallbacks, unknown-flag
   passthrough, prefix matching, command groups, and command/flag annotations.
 - Opt-in `async` handlers with no runtime dependency.
-- Companion crates: `zora-derive` for derives, `zora-doc` for Markdown and man
-  page generation, and `zora-cli` for project scaffolding.
+- Companion crates: `zora-derive` for derives, `zora-doc` for Markdown, man
+  page, and YAML generation, and `zora-cli` for project scaffolding.
 - Core has **zero third-party dependencies** when built with
   `--no-default-features`.
 
@@ -156,7 +156,9 @@ them.
 Callbacks can attach hints for the shell with
 `CompletionResult::with_active_help("pick a profile")`. Active help is emitted
 as `:activehelp` protocol lines after candidates, and the generated scripts
-display it in the shell's message area.
+display it in the shell's message area. Generating a script with
+`--no-descriptions` makes it call the `__completeNoDesc` protocol command, so
+the application omits candidate descriptions.
 
 ## Async handlers
 
@@ -190,9 +192,14 @@ or positional help unless an explicit attribute overrides them;
 `#[zora(env = "VAR")]` supplies an environment fallback,
 `#[zora(possible_values = "a,b")]` constrains flag or positional values,
 `#[zora(value_delimiter = ',')]` splits delimited values,
-`#[zora(deprecated = "...")]` marks commands or flags deprecated, and
-`#[zora(flatten)]` merges another `ZoraParser` struct's fields into the
-command. Actions can be bound directly with `#[zora(action = "path")]`;
+`#[zora(deprecated = "...")]` marks commands or flags deprecated,
+`#[zora(ignore_unknown_flags)]` drops unrecognized flags,
+`#[zora(error_prefix = "...")]` prefixes reported errors,
+`#[zora(annotation = "key=value")]` attaches command or flag metadata,
+`#[zora(help_group = "...")]` places a flag in a help group declared with
+`Command::flag_group`, and `#[zora(flatten)]` merges another `ZoraParser`
+struct's fields into the command. Actions can be bound directly with
+`#[zora(action = "path")]`;
 `#[zora(action_async = "path")]` and the async hook attributes
 (`pre_run_async`, `post_run_async`, `persistent_pre_run_async`,
 `persistent_post_run_async`) bind async handlers when zora's `async` feature is
@@ -234,14 +241,18 @@ fn main() -> zora::ExitCode {
 
 ## Documentation generation
 
-`zora-doc` renders Markdown and roff man pages and writes a tree for every
-visible command. Subcommand pages list persistent flags inherited from their
-ancestors.
+`zora-doc` renders Markdown, roff man pages, and YAML descriptions, and writes
+a tree for every visible command. Subcommand pages list persistent flags
+inherited from their ancestors.
 
 ```rust
 zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
+zora_doc::write_yaml_tree(&App::command(), "target/yaml")?;
 ```
+
+`render_yaml` produces a machine-readable description with command metadata,
+arguments, options, inherited options, and direct subcommands.
 
 Use `render_man_with_options` or `write_man_tree_with_options` with
 `ManOptions` to set the man section, date, source, and manual name.
@@ -252,6 +263,7 @@ deeper descendants are then placed in parent-named directories.
 ```rust
 zora_doc::write_markdown_tree_nested(&App::command(), "target/docs")?;
 zora_doc::write_man_tree_nested(&App::command(), "target/man")?;
+zora_doc::write_yaml_tree_nested(&App::command(), "target/yaml")?;
 ```
 
 ## Feature flags
@@ -302,7 +314,7 @@ referencing an unknown group fails validation.
 
 The workspace follows TDD. `zora` covers parsing, validation, help,
 completion, hooks, async execution, and configuration. `zora-doc` generates
-Markdown and man pages, `zora-derive` maps structs and enums onto command
+Markdown, man pages, and YAML, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
 Criterion benchmarks cover parsing and help rendering (`cargo bench -p zora`).
