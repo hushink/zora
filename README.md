@@ -26,8 +26,8 @@ cobra.
   alignment, and terminal-width wrapping that handles CJK text.
 - Shell completion for bash, zsh, fish, and PowerShell, with dynamic callbacks.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands/flags,
-  custom flag value placeholders, unknown-flag passthrough, prefix matching,
-  and command groups.
+  custom flag value placeholders, environment-variable fallbacks, unknown-flag
+  passthrough, prefix matching, and command groups.
 - Opt-in `async` handlers with no runtime dependency.
 - Companion crates: `zora-derive` for derives, `zora-doc` for Markdown and man
   page generation, and `zora-cli` for project scaffolding.
@@ -178,7 +178,8 @@ subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
 positional arguments. Doc comments become command `about`/`long_about` text and flag
 or positional help unless an explicit attribute overrides them;
 `#[zora(skip)]` excludes a field, `#[zora(hidden)]` hides a flag,
-`#[zora(value_name = "FILE")]` sets a flag value placeholder, and
+`#[zora(value_name = "FILE")]` sets a flag value placeholder,
+`#[zora(env = "VAR")]` supplies an environment fallback, and
 `#[zora(possible_values = "a,b")]` constrains flag or positional values. Actions can be bound directly with `#[zora(action = "path")]`;
 `#[zora(action_async = "path")]` and the async hook attributes
 (`pre_run_async`, `post_run_async`, `persistent_pre_run_async`,

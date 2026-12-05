@@ -10,6 +10,8 @@ pub enum ValueSource {
     CommandLine,
     /// The value came from the flag's default.
     Default,
+    /// The value came from the flag's environment variable.
+    Env,
 }
 
 pub(crate) struct ParsedValue {

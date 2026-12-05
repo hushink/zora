@@ -738,6 +738,12 @@ fn write_flag_rows(
                 }
                 description.push_str(&format!("[default: {}]", default.to_string_lossy()));
             }
+            if let Some(env) = &flag.env {
+                if !description.is_empty() {
+                    description.push(' ');
+                }
+                description.push_str(&format!("[env: {env}]"));
+            }
             if !flag.possible_values.is_empty() {
                 if !description.is_empty() {
                     description.push(' ');

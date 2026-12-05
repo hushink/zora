@@ -71,6 +71,7 @@ struct FieldAttrs {
     hidden: bool,
     default: Option<String>,
     default_missing: Option<String>,
+    env: Option<String>,
     value_parser: Option<syn::Expr>,
     possible_values: Vec<String>,
     subcommand: bool,
@@ -305,6 +306,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.default_missing.is_some()
             || attrs.required
             || attrs.hidden
+            || attrs.env.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
             || !attrs.possible_values.is_empty()
@@ -332,12 +334,13 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.default.is_some()
             || attrs.default_missing.is_some()
             || attrs.hidden
+            || attrs.env.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
         {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, default, default_missing, hidden, value_name, and value_parser are not supported on positional arguments",
+                "short, global, default, default_missing, hidden, env, value_name, and value_parser are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -397,6 +400,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     if let Some(missing) = &attrs.default_missing {
         let lit = LitStr::new(missing, Span::call_site());
         expr = quote!(#expr.default_missing_value(#lit));
+    }
+    if let Some(env) = &attrs.env {
+        let lit = LitStr::new(env, Span::call_site());
+        expr = quote!(#expr.env(#lit));
     }
     if attrs.hidden {
         expr = quote!(#expr.hidden());
@@ -602,6 +609,8 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.default = Some(string_value(&meta)?);
             } else if meta.path.is_ident("default_missing") {
                 parsed.default_missing = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("env") {
+                parsed.env = Some(string_value(&meta)?);
             } else if meta.path.is_ident("value_parser") {
                 let value = string_value(&meta)?;
                 parsed.value_parser =
