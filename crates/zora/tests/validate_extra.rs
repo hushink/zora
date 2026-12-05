@@ -262,6 +262,49 @@ fn rejects_unknown_command_group() {
 }
 
 #[test]
+fn rejects_command_names_with_path_separators() {
+    for name in ["bad/name", "bad\\name"] {
+        let err = Command::new(name)
+            .action(|_| Ok(()))
+            .validate()
+            .unwrap_err();
+        assert!(err.to_string().contains("path separators"), "{name}: {err}");
+    }
+
+    for name in [".", ".."] {
+        let err = Command::new(name)
+            .action(|_| Ok(()))
+            .validate()
+            .unwrap_err();
+        assert!(err.to_string().contains("'.' or '..'"), "{name}: {err}");
+    }
+}
+
+#[test]
+fn rejects_duplicate_and_empty_aliases_on_root_commands() {
+    let err = Command::new("app")
+        .alias("a")
+        .alias("a")
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate command alias 'a'"),
+        "{err}"
+    );
+
+    let err = Command::new("app")
+        .alias("")
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("command alias cannot be empty"),
+        "{err}"
+    );
+}
+
+#[test]
 fn rejects_duplicate_command_groups() {
     let err = Command::new("app")
         .group(Group::new("core", "Core"))

@@ -68,8 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stricter command validation: flag constraints must reference known flags and
   cannot be empty or repeat a flag; command group identifiers must be unique
   and referenced correctly; flag and positional names must be non-empty,
-  positional names unique, and flag names free of `=` and whitespace; default
-  flag values must be one of the declared possible values.
+  positional names unique, and flag names free of `=` and whitespace; command
+  names cannot contain path separators or be `.`/`..`; command aliases must be
+  non-empty and unique; default flag values must be one of the declared
+  possible values.
 
 ## [0.1.0] - TBD
 

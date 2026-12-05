@@ -808,6 +808,35 @@ impl Command {
         if self.name.is_empty() {
             return Err(BuildError::new(path, "command name cannot be empty"));
         }
+        if self
+            .name
+            .chars()
+            .any(|character| character == '/' || character == '\\')
+        {
+            return Err(BuildError::new(
+                path,
+                format!(
+                    "command name '{}' cannot contain path separators",
+                    self.name
+                ),
+            ));
+        }
+        if self.name == "." || self.name == ".." {
+            return Err(BuildError::new(path, "command name cannot be '.' or '..'"));
+        }
+
+        let mut seen_aliases = HashSet::new();
+        for alias in &self.aliases {
+            if alias.is_empty() {
+                return Err(BuildError::new(path, "command alias cannot be empty"));
+            }
+            if !seen_aliases.insert(alias.as_str()) {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate command alias '{alias}'"),
+                ));
+            }
+        }
 
         let mut group_ids = HashSet::new();
         for group in &self.groups {
