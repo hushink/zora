@@ -69,6 +69,19 @@ fn renders_arguments_table() {
 }
 
 #[test]
+fn escapes_pipes_and_newlines_in_tables() {
+    let command = Command::new("app")
+        .flag(Flag::new("mode", ValueParser::string()).help("One | two\nThree"))
+        .positional(Positional::new("input").help("left | right\nnext"))
+        .action(|_| Ok(()));
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("One \\| two<br>Three"), "{text}");
+    assert!(text.contains("left \\| right<br>next"), "{text}");
+}
+
+#[test]
 fn renders_custom_flag_value_names() {
     let command = Command::new("app")
         .flag(

@@ -103,8 +103,8 @@ fn render_markdown_with_links(
             let _ = writeln!(
                 out,
                 "| `{}` | {required} | {} |",
-                positional.name(),
-                positional_detail(positional)
+                markdown_escape(positional.name()),
+                markdown_escape(&positional_detail(positional))
             );
         }
         let _ = writeln!(out);
@@ -123,8 +123,8 @@ fn render_markdown_with_links(
             let _ = writeln!(
                 out,
                 "| `{}` | {} |",
-                flag_label(flag),
-                flag_description(flag)
+                markdown_escape(&flag_label(flag)),
+                markdown_escape(&flag_description(flag))
             );
         }
         let _ = writeln!(out);
@@ -144,8 +144,8 @@ fn render_markdown_with_links(
             let _ = writeln!(
                 out,
                 "| `{}` | {} |",
-                flag_label(flag),
-                flag_description(flag)
+                markdown_escape(&flag_label(flag)),
+                markdown_escape(&flag_description(flag))
             );
         }
         let _ = writeln!(out);
@@ -595,6 +595,23 @@ fn push_detail(description: &mut String, detail: &str) {
     description.push_str(detail);
 }
 
+fn markdown_escape(text: &str) -> String {
+    text.replace('\r', "")
+        .replace('\n', "<br>")
+        .replace('|', "\\|")
+}
+
 fn roff_escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('-', "\\-")
+    text.split('\n')
+        .map(|line| {
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            let escaped = line.replace('\\', "\\\\").replace('-', "\\-");
+            if escaped.starts_with('.') || escaped.starts_with('\'') {
+                format!("\\&{escaped}")
+            } else {
+                escaped
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

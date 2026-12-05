@@ -34,6 +34,20 @@ fn renders_man_page_sections() {
 }
 
 #[test]
+fn escapes_roff_control_lines() {
+    let command = Command::new("app")
+        .about(".hidden macro")
+        .flag(Flag::new("mode", ValueParser::string()).help("'quote\n.line"))
+        .action(|_| Ok(()));
+
+    let text = render_man(&command);
+
+    assert!(text.contains("\\&.hidden macro"), "{text}");
+    assert!(text.contains("\\&'quote"), "{text}");
+    assert!(text.contains("\\&.line"), "{text}");
+}
+
+#[test]
 fn omits_hidden_flags() {
     let command = Command::new("app")
         .flag(Flag::new("visible", ValueParser::bool()).help("Visible"))
