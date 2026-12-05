@@ -83,6 +83,51 @@ proptest! {
     }
 
     #[test]
+    fn overriding_flags_keep_only_the_last_occurrence(
+        occurrences in prop::collection::vec(0..2usize, 1..10)
+    ) {
+        let names = ["json", "yaml"];
+        let command = Command::new("app")
+            .flag(Flag::new("json", ValueParser::bool()).overrides_with("yaml"))
+            .flag(Flag::new("yaml", ValueParser::bool()))
+            .action(|_| Ok(()));
+
+        let mut args = vec![OsString::from("app")];
+        args.extend(
+            occurrences
+                .iter()
+                .map(|index| OsString::from(format!("--{}", names[*index]))),
+        );
+
+        let invocation = expect_run(command.try_parse_from(args).unwrap());
+        let winner = occurrences[occurrences.len() - 1];
+        for (index, name) in names.iter().enumerate() {
+            prop_assert_eq!(invocation.matches().get_flag(name), index == winner);
+        }
+    }
+
+    #[test]
+    fn external_subcommands_receive_raw_arguments(
+        name in "[a-z][a-z0-9-]*",
+        tokens in prop::collection::vec(any::<String>(), 0..6)
+    ) {
+        let command = Command::new("app")
+            .allow_external_subcommands()
+            .action(|_| Ok(()));
+
+        let mut args = vec![OsString::from("app"), OsString::from(name.clone())];
+        args.extend(tokens.iter().map(OsString::from));
+
+        let invocation = expect_run(command.try_parse_from(args).unwrap());
+        let (parsed_name, parsed_args) =
+            invocation.matches().external_subcommand().expect("external subcommand");
+
+        prop_assert_eq!(parsed_name, name.as_str());
+        let expected: Vec<OsString> = tokens.iter().map(OsString::from).collect();
+        prop_assert_eq!(parsed_args, expected.as_slice());
+    }
+
+    #[test]
     fn arbitrary_tokens_never_panic(
         tokens in prop::collection::vec(any::<String>(), 0..8)
     ) {

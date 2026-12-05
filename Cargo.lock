@@ -1075,6 +1075,7 @@ dependencies = [
 name = "zora-cli"
 version = "0.2.15"
 dependencies = [
+ "syn 3.0.10",
  "tempfile",
  "zora",
 ]

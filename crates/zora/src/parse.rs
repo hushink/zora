@@ -81,6 +81,7 @@ impl Command {
         let mut args_len_at_dash: Option<usize> = None;
         let mut flag_order: HashMap<String, usize> = HashMap::new();
         let mut flag_order_counter = 0usize;
+        let mut external_subcommand: Option<(String, Vec<OsString>)> = None;
 
         while let Some(token) = argv.next() {
             if current.disable_flag_parsing {
@@ -88,6 +89,13 @@ impl Command {
                 continue;
             }
             if after_terminator {
+                if current.allow_external_subcommands
+                    && positional_tokens.is_empty()
+                    && let Some(name) = token.to_str()
+                {
+                    external_subcommand = Some((name.to_owned(), argv.collect()));
+                    break;
+                }
                 positional_tokens.push(token);
                 continue;
             }
@@ -286,6 +294,9 @@ impl Command {
                     && let Some(subcommand) = find_subcommand(current, text)
                 {
                     path.push(subcommand.name.clone());
+                    if current.traverse_children {
+                        inherited.extend(current.flags.iter());
+                    }
                     inherited.extend(current.persistent_flags.iter());
                     current = subcommand;
                     continue;
@@ -304,6 +315,9 @@ impl Command {
                         [single] => {
                             let single = *single;
                             path.push(single.name.clone());
+                            if current.traverse_children {
+                                inherited.extend(current.flags.iter());
+                            }
                             inherited.extend(current.persistent_flags.iter());
                             current = single;
                             continue;
@@ -322,6 +336,10 @@ impl Command {
                         }
                     }
                 }
+                if positional_tokens.is_empty() && current.allow_external_subcommands {
+                    external_subcommand = Some((text.to_owned(), argv.collect()));
+                    break;
+                }
                 if positional_tokens.is_empty()
                     && !current.subcommands.is_empty()
                     && !current.is_runnable()
@@ -332,61 +350,13 @@ impl Command {
             }
         }
 
-        let strict = current.args_validator.is_none();
-        if let Some(validator) = &current.args_validator {
-            validator(&positional_tokens).map_err(|message| usage_at(&path, message))?;
-        }
+        let positionals = if external_subcommand.is_none() {
+            parse_positionals(current, &positional_tokens, &path)?
+        } else {
+            HashMap::new()
+        };
 
-        let mut rest: &[OsString] = positional_tokens.as_slice();
-        let mut positionals: HashMap<String, Vec<OsString>> = HashMap::new();
-        for positional in &current.positionals {
-            let max = positional.max.unwrap_or(rest.len());
-            let take = rest.len().min(max);
-            let (taken, remaining) = rest.split_at(take);
-            rest = remaining;
-            if strict && taken.len() < positional.min {
-                return Err(usage_at(
-                    &path,
-                    format!(
-                        "the required argument '<{}>' was not provided",
-                        positional.name
-                    ),
-                ));
-            }
-            positionals.insert(positional.name.clone(), taken.to_vec());
-        }
-        if strict {
-            if let Some(extra) = rest.first() {
-                return Err(usage_at(
-                    &path,
-                    format!("unexpected argument '{}'", extra.to_string_lossy()),
-                ));
-            }
-            for positional in &current.positionals {
-                if positional.possible_values.is_empty() {
-                    continue;
-                }
-                for value in positionals.get(&positional.name).into_iter().flatten() {
-                    let text = value.to_string_lossy();
-                    if !positional
-                        .possible_values
-                        .iter()
-                        .any(|allowed| allowed == text.as_ref())
-                    {
-                        return Err(usage_at(
-                            &path,
-                            format!(
-                                "invalid value '{}' for '<{}>', expected one of: {}",
-                                text,
-                                positional.name,
-                                positional.possible_values.join(", ")
-                            ),
-                        ));
-                    }
-                }
-            }
-        }
-
+        let overridden = apply_flag_overrides(current, &inherited, &mut flag_values, &flag_order);
         let visible_flags: Vec<&Flag> = current
             .flags
             .iter()
@@ -394,6 +364,9 @@ impl Command {
             .chain(inherited.iter().copied())
             .collect();
         for flag in visible_flags {
+            if overridden.contains(&flag.name) {
+                continue;
+            }
             if flag_values.contains_key(&flag.name) {
                 if let Some(message) = &flag.deprecated
                     && flag_values[&flag.name]
@@ -448,8 +421,6 @@ impl Command {
             }
         }
 
-        apply_flag_overrides(current, &inherited, &mut flag_values, &flag_order);
-
         check_flag_constraints(current, &inherited, &flag_values)
             .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
 
@@ -464,6 +435,7 @@ impl Command {
             flags: flag_values,
             positionals,
             args_len_at_dash,
+            external_subcommand,
         };
         if !current.is_runnable() {
             return Ok(Parsed::Help { path });
@@ -482,6 +454,69 @@ fn shorthands_resolvable(text: &str, current: &Command, inherited: &[&Flag]) -> 
         }
     }
     true
+}
+
+fn parse_positionals(
+    current: &Command,
+    positional_tokens: &[OsString],
+    path: &[String],
+) -> std::result::Result<HashMap<String, Vec<OsString>>, Error> {
+    let strict = current.args_validator.is_none();
+    if let Some(validator) = &current.args_validator {
+        validator(positional_tokens).map_err(|message| usage_at(path, message))?;
+    }
+
+    let mut rest: &[OsString] = positional_tokens;
+    let mut positionals: HashMap<String, Vec<OsString>> = HashMap::new();
+    for positional in &current.positionals {
+        let max = positional.max.unwrap_or(rest.len());
+        let take = rest.len().min(max);
+        let (taken, remaining) = rest.split_at(take);
+        rest = remaining;
+        if strict && taken.len() < positional.min {
+            return Err(usage_at(
+                path,
+                format!(
+                    "the required argument '<{}>' was not provided",
+                    positional.name
+                ),
+            ));
+        }
+        positionals.insert(positional.name.clone(), taken.to_vec());
+    }
+    if strict {
+        if let Some(extra) = rest.first() {
+            return Err(usage_at(
+                path,
+                format!("unexpected argument '{}'", extra.to_string_lossy()),
+            ));
+        }
+        for positional in &current.positionals {
+            if positional.possible_values.is_empty() {
+                continue;
+            }
+            for value in positionals.get(&positional.name).into_iter().flatten() {
+                let text = value.to_string_lossy();
+                if !positional
+                    .possible_values
+                    .iter()
+                    .any(|allowed| allowed == text.as_ref())
+                {
+                    return Err(usage_at(
+                        path,
+                        format!(
+                            "invalid value '{}' for '<{}>', expected one of: {}",
+                            text,
+                            positional.name,
+                            positional.possible_values.join(", ")
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(positionals)
 }
 
 fn version_request(path: &[String]) -> Parsed {
@@ -544,7 +579,7 @@ fn provided_count(
                 .iter()
                 .chain(current.persistent_flags.iter())
                 .chain(inherited.iter().copied())
-                .find(|flag| flag.name == **name || flag.aliases.iter().any(|alias| alias == *name))
+                .find(|flag| flag.matches_long_name(name.as_str(), current.normalize_flag_names))
                 .map_or_else(|| name.as_str(), |flag| flag.name.as_str());
             values.get(canonical).is_some_and(|parsed| {
                 parsed.iter().any(|value| {
@@ -628,7 +663,7 @@ fn find_flag<'a>(current: &'a Command, inherited: &[&'a Flag], name: &str) -> Op
         .iter()
         .chain(current.persistent_flags.iter())
         .chain(inherited.iter().copied())
-        .find(|flag| flag.name.as_str() == name || flag.aliases.iter().any(|alias| alias == name))
+        .find(|flag| flag.matches_long_name(name, current.normalize_flag_names))
 }
 
 fn find_shorthand<'a>(
@@ -664,6 +699,16 @@ where
             let rest = &body[index + short.len_utf8()..];
             let raw = if let Some(value) = rest.strip_prefix('=') {
                 OsString::from(value)
+            } else if flag.require_equals {
+                if rest.is_empty()
+                    && let Some(value) = &flag.default_missing_value
+                {
+                    value.clone()
+                } else {
+                    return Err(usage(format!(
+                        "the flag '-{short}' requires a value in the form '-{short}=<value>'"
+                    )));
+                }
             } else if !rest.is_empty() {
                 OsString::from(rest)
             } else if let Some(value) = &flag.default_missing_value {
@@ -696,7 +741,8 @@ fn apply_flag_overrides(
     inherited: &[&Flag],
     values: &mut HashMap<String, Vec<ParsedValue>>,
     order: &HashMap<String, usize>,
-) {
+) -> HashSet<String> {
+    let mut overridden = HashSet::new();
     let flags: Vec<&Flag> = current
         .flags
         .iter()
@@ -750,9 +796,12 @@ fn apply_flag_overrides(
         for member in component {
             if member != winner {
                 values.remove(member);
+                overridden.insert(member.to_owned());
             }
         }
     }
+
+    overridden
 }
 
 fn insert_flag_value(

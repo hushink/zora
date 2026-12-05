@@ -5,7 +5,8 @@
 
 A modern, cobra-inspired command-line framework for Rust.
 
-[User guide](GUIDE.md) · [中文文档](README.zh-CN.md) · [中文用户指南](GUIDE.zh-CN.md)
+[Book](https://hushink.github.io/zora/) · [User guide](GUIDE.md) ·
+[中文文档](README.zh-CN.md) · [中文用户指南](GUIDE.zh-CN.md)
 
 zora centers on a **runtime command tree**: build commands, attach flags and
 positionals, and let zora handle parsing, help, errors, completion, and
@@ -17,7 +18,11 @@ cobra.
 - GNU/POSIX parsing: `--flag value`, `--flag=value`, `-fvalue`, `-f=value`,
   short-flag clusters, `--` terminator, interspersed positionals,
   optional-value flags such as `--color[=WHEN]`, require-equals values, and
-  hyphen-prefixed positional values.
+  hyphen-prefixed positional values. Opt-in flag name normalization treats
+  `_` and `-` alike.
+- External subcommand passthrough appears in `Matches`, and
+  TraverseChildren-style parsing keeps ancestor local flags available after
+  descending into a subcommand.
 - Persistent flags inherited by subcommands, declarative positionals, typed
   values (`ValueParser`) with `get_one` / `get_many` / `try_get_*`, including
   durations, IP/socket addresses, and NonZero integers.
@@ -122,15 +127,18 @@ zora add deploy --about "Deploy application"
 The default template uses `zora-derive`; `--builder` generates a builder-style
 example instead. `--description`, `--author`, and `--license` are written to
 `Cargo.toml`, and the description also becomes the application's about text.
-`--license MIT` and `--license Apache-2.0` also generate a `LICENSE` file.
+`--license` accepts `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`,
+`ISC`, `Unlicense`, and `Zlib`, and generates the matching `LICENSE` file.
 `--ci` adds a GitHub Actions workflow at `.github/workflows/ci.yml`.
 `--dry-run` prints the file plan without creating anything. Generated projects
 depend on the current zora release line.
 
 Run `zora add <name>` inside a generated project to append a subcommand.
 `zora add parent:child:leaf` adds commands under existing parents at arbitrary
-depth. Commands are inserted before `.run()` after the
-`// zora:add-commands` marker in `src/main.rs`.
+depth, rejects paths whose parent command does not exist, and detects duplicate
+commands declared with `Command::new` or `#[derive(ZoraSubcommand)]`. Commands
+are inserted before `.run()` after the `// zora:add-commands` marker in
+`src/main.rs`.
 
 ## Shell completion
 

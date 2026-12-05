@@ -144,6 +144,18 @@ impl Flag {
         &self.aliases
     }
 
+    pub(crate) fn matches_long_name(&self, name: &str, normalize: bool) -> bool {
+        if !normalize {
+            return self.name == name || self.aliases.iter().any(|alias| alias == name);
+        }
+        let target = name.replace('_', "-");
+        self.name.replace('_', "-") == target
+            || self
+                .aliases
+                .iter()
+                .any(|alias| alias.replace('_', "-") == target)
+    }
+
     /// Hides the default value from help and generated human-readable docs.
     pub fn hide_default_value(mut self) -> Self {
         self.hide_default_value = true;

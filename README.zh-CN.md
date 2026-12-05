@@ -5,7 +5,8 @@
 
 一个参考 cobra、面向 Rust 的现代命令行框架。
 
-[English](README.md) · [用户指南](GUIDE.zh-CN.md) · [English guide](GUIDE.md)
+[文档站](https://hushink.github.io/zora/) · [English](README.md) ·
+[用户指南](GUIDE.zh-CN.md) · [English guide](GUIDE.md)
 
 zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置参数，解析、帮助、
 错误、补全与生命周期钩子交给 zora。它是 Rust 原生设计，而不是 cobra 的逐行移植。
@@ -14,7 +15,10 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 
 - GNU/POSIX 解析：`--flag value`、`--flag=value`、`-fvalue`、`-f=value`、
   短 flag 组合、`--` 终止符、flag 与位置参数交错、`--color[=WHEN]`
-  形式的可选值 flag、require-equals 取值，以及以 `-` 开头的位置参数值。
+  形式的可选值 flag、require-equals 取值，以及以 `-` 开头的位置参数值；
+  可选的 flag 名规范化让 `_` 与 `-` 等价。
+- 未知子命令透传（通过 `Matches` 读取），以及 TraverseChildren 风格的解析：
+  进入子命令后仍可访问祖先命令的本地 flag。
 - persistent flag 向子命令继承、声明式位置参数、类型化取值
   （`get_one` / `get_many` / `try_get_*`），包括 Duration、IP/SocketAddr
   和 NonZero 整数。
@@ -108,13 +112,16 @@ zora add deploy --about "部署应用"
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
 `--description`、`--author`、`--license` 会写入 `Cargo.toml`，description
-同时作为应用的 about 文本；`--license MIT` 与 `--license Apache-2.0` 还会
-生成 `LICENSE` 文件；`--ci` 会额外生成 `.github/workflows/ci.yml`；
+同时作为应用的 about 文本；`--license` 支持 `MIT`、`Apache-2.0`、
+`BSD-2-Clause`、`BSD-3-Clause`、`ISC`、`Unlicense` 与 `Zlib`，并生成对应的
+`LICENSE` 文件；`--ci` 会额外生成 `.github/workflows/ci.yml`；
 `--dry-run` 只打印文件计划，不写入磁盘。生成的项目依赖当前 zora 发布线。
 
 在生成的项目内运行 `zora add <name>` 可追加子命令；
-`zora add parent:child:leaf` 可在已有父命令下添加任意深度的命令。命令会插入到
-`src/main.rs` 的 `// zora:add-commands` 标记之后、`.run()` 之前。
+`zora add parent:child:leaf` 可在已有父命令下添加任意深度的命令，拒绝父命令
+不存在的路径，并能检测由 `Command::new` 或 `#[derive(ZoraSubcommand)]` 声明的
+重复命令。命令会插入到 `src/main.rs` 的 `// zora:add-commands` 标记之后、
+`.run()` 之前。
 
 ## Shell 补全
 

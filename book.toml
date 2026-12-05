@@ -1,0 +1,13 @@
+[book]
+title = "zora"
+description = "A modern, cobra-inspired command-line framework for Rust."
+authors = ["hushink"]
+language = "en"
+src = "docs/src"
+
+[output.html]
+site-url = "/zora/"
+git-repository-url = "https://github.com/hushink/zora"
+edit-url-template = "https://github.com/hushink/zora/edit/main/docs/src/{path}"
+default-theme = "light"
+preferred-dark-theme = "navy"

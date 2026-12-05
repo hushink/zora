@@ -86,6 +86,25 @@ fn command_line_overrides_defaults_and_environment() {
 }
 
 #[test]
+fn overriding_flag_satisfies_a_required_target() {
+    let command = Command::new("app")
+        .flag(Flag::new("yaml", ValueParser::bool()).required())
+        .flag(Flag::new("json", ValueParser::bool()).overrides_with("yaml"))
+        .action(|_| Ok(()));
+
+    command.try_parse_from(["app", "--json"]).unwrap();
+    command.try_parse_from(["app", "--yaml", "--json"]).unwrap();
+
+    let error = command.try_parse_from(["app"]).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("required flag '--yaml' was not provided"),
+        "{error}"
+    );
+}
+
+#[test]
 fn rejects_unknown_override_targets() {
     let command = Command::new("app")
         .flag(Flag::new("json", ValueParser::bool()).overrides_with("missing"))

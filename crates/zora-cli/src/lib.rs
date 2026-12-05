@@ -3,11 +3,14 @@
 #![deny(missing_docs)]
 #![deny(unsafe_code)]
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use syn::visit::Visit;
 
 const ADD_MARKER: &str = "// zora:add-commands";
 const CARGO_DERIVE: &str = include_str!("templates/cargo_derive.toml.tpl");
@@ -19,6 +22,11 @@ const GITIGNORE: &str = include_str!("templates/gitignore.tpl");
 const GITHUB_CI: &str = include_str!("templates/github_ci.yml.tpl");
 const MIT_LICENSE: &str = include_str!("templates/mit_license.txt.tpl");
 const APACHE_LICENSE: &str = include_str!("templates/apache_license.txt.tpl");
+const BSD_2_CLAUSE_LICENSE: &str = include_str!("templates/bsd_2_clause.txt.tpl");
+const BSD_3_CLAUSE_LICENSE: &str = include_str!("templates/bsd_3_clause.txt.tpl");
+const ISC_LICENSE: &str = include_str!("templates/isc.txt.tpl");
+const ZLIB_LICENSE: &str = include_str!("templates/zlib.txt.tpl");
+const UNLICENSE: &str = include_str!("templates/unlicense.txt.tpl");
 
 /// Options for scaffolding a new project.
 #[derive(Debug, Clone, Copy, Default)]
@@ -58,8 +66,8 @@ pub fn add_command(name: &str, directory: &Path, options: &AddOptions) -> std::i
 
 /// Adds a command at a path such as `["deploy", "status"]`.
 ///
-/// Paths may contain at most one parent; deeper paths are rejected.
-/// Returns the path to the updated `src/main.rs`.
+/// Every parent in the path must already exist. Returns the path to the
+/// updated `src/main.rs`.
 pub fn add_command_path(
     path: &[String],
     directory: &Path,
@@ -88,12 +96,22 @@ pub fn add_command_path(
     }
     let mut source = fs::read_to_string(&main_path)?;
 
-    let escaped_leaf = rust_string_escape(leaf);
-    if source.contains(&format!("Command::new(\"{escaped_leaf}\")")) {
+    let path_key = path.join(":");
+    let command_index = command_index(&source)?;
+    if command_index.contains(&path_key) {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            format!("project already defines command '{leaf}'"),
+            format!("project already defines command '{path_key}'"),
         ));
+    }
+    for depth in 1..path.len() {
+        let parent = path[..depth].join(":");
+        if !command_index.contains(&parent) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("parent command '{parent}' does not exist"),
+            ));
+        }
     }
 
     let Some(marker) = source.find(ADD_MARKER) else {
@@ -118,10 +136,122 @@ pub fn add_command_path(
         .clone()
         .unwrap_or_else(|| format!("{leaf} command"));
     let escaped_about = rust_string_escape(&about);
-    let insertion = render_command_chain(path, &escaped_about, 8);
+    let insertion = format!(
+        "        // zora:command {path_key}\n{}",
+        render_command_chain(path, &escaped_about, 8)
+    );
     source.insert_str(insertion_at, &insertion);
     fs::write(&main_path, source)?;
     Ok(main_path)
+}
+
+fn command_index(source: &str) -> io::Result<HashSet<String>> {
+    let file = syn::parse_file(source).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("could not parse src/main.rs: {error}"),
+        )
+    })?;
+    let mut collector = CommandCollector::default();
+    collector.visit_file(&file);
+
+    for line in source.lines() {
+        if let Some(path) = line.trim().strip_prefix("// zora:command ") {
+            collector.names.insert(path.trim().to_owned());
+        }
+    }
+    Ok(collector.names)
+}
+
+#[derive(Default)]
+struct CommandCollector {
+    names: HashSet<String>,
+}
+
+impl<'ast> Visit<'ast> for CommandCollector {
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(path) = &*call.func {
+            let segments: Vec<String> = path
+                .path
+                .segments
+                .iter()
+                .map(|segment| segment.ident.to_string())
+                .collect();
+            if segments.len() >= 2
+                && segments[segments.len() - 2] == "Command"
+                && segments[segments.len() - 1] == "new"
+                && let Some(syn::Expr::Lit(literal)) = call.args.first()
+                && let syn::Lit::Str(value) = &literal.lit
+            {
+                self.names.insert(value.value());
+            }
+        }
+        syn::visit::visit_expr_call(self, call);
+    }
+
+    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+        let is_subcommand = item.attrs.iter().any(|attribute| {
+            attribute.path().is_ident("derive")
+                && attribute
+                    .parse_args_with(
+                        syn::punctuated::Punctuated::<syn::Path, syn::Token![,]>::parse_terminated,
+                    )
+                    .is_ok_and(|paths| {
+                        paths.iter().any(|path| {
+                            path.segments
+                                .last()
+                                .is_some_and(|segment| segment.ident == "ZoraSubcommand")
+                        })
+                    })
+        });
+        if is_subcommand {
+            for variant in &item.variants {
+                let mut name = kebab_case(&variant.ident.to_string());
+                for attribute in &variant.attrs {
+                    if !attribute.path().is_ident("zora") {
+                        continue;
+                    }
+                    let _ = attribute.parse_nested_meta(|meta| {
+                        if meta.path.is_ident("name") {
+                            let value = meta.value()?.parse::<syn::LitStr>()?;
+                            name = value.value();
+                        } else if meta.input.peek(syn::Token![=]) {
+                            let _: syn::Expr = meta.value()?.parse()?;
+                        }
+                        Ok(())
+                    });
+                }
+                self.names.insert(name);
+            }
+        }
+        syn::visit::visit_item_enum(self, item);
+    }
+}
+
+fn kebab_case(ident: &str) -> String {
+    let mut output = String::new();
+    let mut previous_was_lower_or_digit = false;
+
+    for (index, character) in ident.chars().enumerate() {
+        if character == '_' {
+            output.push('-');
+            previous_was_lower_or_digit = false;
+            continue;
+        }
+
+        if character.is_uppercase() {
+            if index > 0 && previous_was_lower_or_digit {
+                output.push('-');
+            }
+            output.extend(character.to_lowercase());
+            previous_was_lower_or_digit = false;
+        } else {
+            output.push(character);
+            previous_was_lower_or_digit = character.is_lowercase() || character.is_ascii_digit();
+        }
+    }
+
+    output
 }
 
 fn render_command_chain(path: &[String], escaped_about: &str, indent: usize) -> String {
@@ -368,26 +498,21 @@ fn project_files(
     ];
 
     if let Some(license) = &metadata.license {
-        match license.to_ascii_lowercase().as_str() {
-            "mit" => {
-                let holder = metadata.author.as_deref().unwrap_or(name);
-                files.push(ProjectFile {
-                    path: PathBuf::from("LICENSE"),
-                    contents: MIT_LICENSE
-                        .replace(
-                            "__YEAR__",
-                            &utc_year_from_days(current_utc_days()).to_string(),
-                        )
-                        .replace("__HOLDER__", holder),
-                });
-            }
-            "apache-2.0" => {
-                files.push(ProjectFile {
-                    path: PathBuf::from("LICENSE"),
-                    contents: APACHE_LICENSE.to_owned(),
-                });
-            }
-            _ => {}
+        let contents = match license.to_ascii_lowercase().as_str() {
+            "mit" => Some(license_text(MIT_LICENSE, name, metadata)),
+            "apache-2.0" => Some(APACHE_LICENSE.to_owned()),
+            "bsd-2-clause" => Some(license_text(BSD_2_CLAUSE_LICENSE, name, metadata)),
+            "bsd-3-clause" => Some(license_text(BSD_3_CLAUSE_LICENSE, name, metadata)),
+            "isc" => Some(license_text(ISC_LICENSE, name, metadata)),
+            "zlib" => Some(license_text(ZLIB_LICENSE, name, metadata)),
+            "unlicense" => Some(UNLICENSE.to_owned()),
+            _ => None,
+        };
+        if let Some(contents) = contents {
+            files.push(ProjectFile {
+                path: PathBuf::from("LICENSE"),
+                contents,
+            });
         }
     }
 
@@ -399,6 +524,16 @@ fn project_files(
     }
 
     files
+}
+
+fn license_text(template: &str, name: &str, metadata: &ProjectMetadata) -> String {
+    let holder = metadata.author.as_deref().unwrap_or(name);
+    template
+        .replace(
+            "__YEAR__",
+            &utc_year_from_days(current_utc_days()).to_string(),
+        )
+        .replace("__HOLDER__", holder)
 }
 
 fn current_utc_days() -> i64 {

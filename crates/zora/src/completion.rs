@@ -479,9 +479,10 @@ impl Command {
                     Some((name, value)) => (name, Some(value)),
                     None => (long, None),
                 };
-                if let Some(flag) = all_flags(current, &inherited).into_iter().find(|flag| {
-                    flag.name == name || flag.aliases.iter().any(|alias| alias == name)
-                }) {
+                if let Some(flag) = all_flags(current, &inherited)
+                    .into_iter()
+                    .find(|flag| flag.matches_long_name(name, current.normalize_flag_names))
+                {
                     present.insert(flag.name.clone());
                     if flag.parser.takes_value {
                         match inline {
@@ -528,6 +529,7 @@ impl Command {
                                     .entry(flag.name.clone())
                                     .or_default()
                                     .push(value.clone()),
+                                None if flag.require_equals => {}
                                 None => pending_flag = Some(flag),
                             }
                         } else {
@@ -557,6 +559,9 @@ impl Command {
                     continue;
                 }
                 if let Some(subcommand) = find_subcommand(current, text) {
+                    if current.traverse_children {
+                        inherited.extend(current.flags.iter());
+                    }
                     inherited.extend(current.persistent_flags.iter());
                     path.push(subcommand.name.clone());
                     current = subcommand;
@@ -636,7 +641,7 @@ impl Command {
                 .and_then(|rest| rest.split_once('='))
             && let Some(flag) = all_flags(current, &inherited)
                 .into_iter()
-                .find(|flag| flag.name == name || flag.aliases.iter().any(|alias| alias == name))
+                .find(|flag| flag.matches_long_name(name, current.normalize_flag_names))
             && flag.parser.takes_value
         {
             return complete_value(flag, value_partial);
@@ -659,12 +664,12 @@ impl Command {
                 }
                 let description = flag.help.clone().unwrap_or_default();
                 let canonical = format!("--{}", flag.name);
-                if canonical.starts_with(&partial) {
+                if flag_prefix_matches(current.normalize_flag_names, &canonical, &partial) {
                     candidates.push(Candidate::with_description(canonical, description.clone()));
                 }
                 for alias in &flag.aliases {
                     let value = format!("--{alias}");
-                    if value.starts_with(&partial) {
+                    if flag_prefix_matches(current.normalize_flag_names, &value, &partial) {
                         candidates.push(Candidate::with_description(value, description.clone()));
                     }
                 }
@@ -758,6 +763,16 @@ impl Command {
             })
             .unwrap_or_default();
         CompletionResult::new(candidates, Directive::Default)
+    }
+}
+
+fn flag_prefix_matches(normalize: bool, candidate: &str, partial: &str) -> bool {
+    if normalize {
+        candidate
+            .replace('_', "-")
+            .starts_with(&partial.replace('_', "-"))
+    } else {
+        candidate.starts_with(partial)
     }
 }
 

@@ -1,0 +1,6 @@
+error: allow_hyphen_values is only supported on positional arguments
+ --> tests/ui/flag_hyphen_values.rs:7:5
+  |
+7 | /     #[zora(allow_hyphen_values)]
+8 | |     pattern: Option<String>,
+  | |___________________________^
