@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+const ADD_MARKER: &str = "// zora:add-commands";
 const CARGO_DERIVE: &str = include_str!("templates/cargo_derive.toml.tpl");
 const CARGO_BUILDER: &str = include_str!("templates/cargo_builder.toml.tpl");
 const MAIN_DERIVE: &str = include_str!("templates/main_derive.rs.tpl");
@@ -22,6 +23,91 @@ pub struct NewOptions {
     pub builder: bool,
     /// Initialize a git repository in the new project.
     pub git: bool,
+}
+
+/// Options for adding a command to an existing project.
+#[derive(Debug, Clone, Default)]
+pub struct AddOptions {
+    /// Description shown in help output.
+    pub about: Option<String>,
+}
+
+/// Adds a root-level command to an existing zora project.
+///
+/// Returns the path to the updated `src/main.rs`.
+pub fn add_command(name: &str, directory: &Path, options: &AddOptions) -> std::io::Result<PathBuf> {
+    if name.contains(':') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "nested command paths are not supported",
+        ));
+    }
+    validate_command_name(name)?;
+
+    let main_path = directory.join("src/main.rs");
+    if !main_path.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "{} not found; run this inside a zora project",
+                main_path.display()
+            ),
+        ));
+    }
+    let mut source = fs::read_to_string(&main_path)?;
+
+    let escaped_name = rust_string_escape(name);
+    if source.contains(&format!("Command::new(\"{escaped_name}\")")) {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("project already defines command '{name}'"),
+        ));
+    }
+
+    let Some(marker) = source.find(ADD_MARKER) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("src/main.rs does not contain the {ADD_MARKER} marker"),
+        ));
+    };
+    let insertion_at = source[marker..]
+        .find('\n')
+        .map_or(source.len(), |offset| marker + offset + 1);
+    let about = options
+        .about
+        .clone()
+        .unwrap_or_else(|| format!("{name} command"));
+    let escaped_about = rust_string_escape(&about);
+    let insertion = format!(
+        "        .subcommand(\n            zora::Command::new(\"{escaped_name}\")\n                .about(\"{escaped_about}\")\n                .action(|_ctx| {{\n                    println!(\"{escaped_name}\");\n                    Ok(())\n                }}),\n        )\n"
+    );
+    let insertion = if source[..insertion_at].ends_with('\n') {
+        insertion
+    } else {
+        format!("\n{insertion}")
+    };
+    source.insert_str(insertion_at, &insertion);
+    fs::write(&main_path, source)?;
+    Ok(main_path)
+}
+
+fn validate_command_name(name: &str) -> io::Result<()> {
+    let valid = name
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && name.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        });
+
+    if valid {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid command name '{name}'"),
+        ))
+    }
 }
 
 /// Optional package metadata written into the generated project.

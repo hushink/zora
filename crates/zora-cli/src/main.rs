@@ -92,5 +92,42 @@ fn main() -> zora::ExitCode {
                     }
                 }),
         )
+        .subcommand(
+            Command::new("add")
+                .about("Add a command to an existing zora project")
+                .positional(Positional::new("name"))
+                .flag(
+                    Flag::new("about", ValueParser::string())
+                        .value_name("TEXT")
+                        .help("Command description"),
+                )
+                .flag(
+                    Flag::new("path", ValueParser::path())
+                        .value_name("DIR")
+                        .help("Project directory (defaults to the current directory)"),
+                )
+                .action(|ctx| {
+                    let Some(name) = ctx.matches.get_positional("name") else {
+                        return Err(zora::RuntimeError::new("missing command name").into());
+                    };
+
+                    let options = zora_cli::AddOptions {
+                        about: ctx.matches.get_one::<String>("about").cloned(),
+                    };
+                    let directory = ctx
+                        .matches
+                        .get_one::<PathBuf>("path")
+                        .map(PathBuf::as_path)
+                        .unwrap_or_else(|| Path::new("."));
+
+                    match zora_cli::add_command(&name.to_string_lossy(), directory, &options) {
+                        Ok(path) => {
+                            println!("Added command to {}", path.display());
+                            Ok(())
+                        }
+                        Err(error) => Err(zora::RuntimeError::new(error).into()),
+                    }
+                }),
+        )
         .run()
 }

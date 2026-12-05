@@ -37,5 +37,6 @@ fn main() -> zora::ExitCode {
                 Ok(())
             })
         })
+        // zora:add-commands
         .run()
 }
