@@ -17,10 +17,9 @@ later release uses crates.io trusted publishing (GitHub OIDC).
 | --- | --- | --- |
 | `RELEASE_PLZ_TOKEN` | Fine-grained PAT for release PR creation. Needs **Contents: Read and write** and **Pull requests: Read and write** on `hushink/zora`. A PAT is required so the release PR triggers CI and can satisfy branch protection. | Rotate on expiry. |
 | `CARGO_REGISTRY_TOKEN` | crates.io API token with `publish-new` and `publish-update` scopes. Used only while any crate is absent from crates.io. | Delete after trusted publishing is configured. |
-| `BRANCH_PROTECTION_TOKEN` | Fine-grained PAT with **Administration: Read and write** (or a classic token with repo admin). Used only by the **Protect main** workflow. | Delete after running the workflow. |
 
-Add all three before the first push. If the first **Release** run happens
-without them, add the secrets and re-run the workflow from the Actions tab.
+Add both before the first push. If the first **Release** run happens without
+them, add the secrets and re-run the workflow from the Actions tab.
 
 ### 2. Push the initial repository contents
 
@@ -32,16 +31,17 @@ history.
 
 ### 3. Protect `main`
 
-Run the **Protect main** workflow from the Actions tab. It creates or updates a
-repository ruleset named `main protection` that:
+After the initial push creates `main`, apply the `main protection` ruleset
+directly with `gh api`; no workflow is involved. It:
 
 - requires a pull request (zero approvals, so a solo maintainer can merge),
 - requires the `CI success` status check and an up-to-date branch,
 - requires conversation resolution,
-- blocks deletion and non-fast-forward pushes,
-- applies to administrators as well.
+- blocks deletion and non-fast-forward pushes.
 
-The ruleset has no bypass actors.
+GitHub rulesets reject the first push to a branch that does not exist yet, so
+the bootstrap push is the only operation that happens before protection is
+enabled. Every later change to `main` is PR-only.
 
 ### 4. Allow merge commits for release PRs
 
@@ -104,14 +104,12 @@ versions through Conventional Commits (`feat:`, `fix:`, `feat!:`).
 | Release job does nothing after merging | The release PR was squashed or rebased. Use **Create a merge commit** for release PRs. |
 | Initial release PR only changes `CHANGELOG.md` | Expected: new crates release the version already in `Cargo.toml` (0.1.0); release-plz does not bump unpublished crates. |
 | Release PR has no CI checks | `RELEASE_PLZ_TOKEN` is missing, expired, or lacks pull-request permissions. |
-| Release PR is not created | Check the **Release-plz PR** job log; confirm the PAT and the Actions PR-creation setting. |
+| Release PR is not created | Check the **Release-plz PR** job log; confirm `RELEASE_PLZ_TOKEN` is set and has Contents/Pull requests write access. |
 | Trusted publishing fails | Configure the trusted publisher for every crate; verify the workflow filename is exactly `release.yml` and the repository is `hushink/zora`. |
 | First release fails | Ensure `CARGO_REGISTRY_TOKEN` is present and has `publish-new`/`publish-update` scopes; rerun the **Release** workflow after fixing. |
-| **Protect main** fails with 403/404 | `BRANCH_PROTECTION_TOKEN` needs repository administration access. |
 
 Workflows:
 
 - `.github/workflows/ci.yml` — CI matrix plus the required `CI success` check.
 - `.github/workflows/release.yml` — release PRs, first-publish bootstrap, and
   trusted publishing.
-- `.github/workflows/protect-main.yml` — applies the `main protection` ruleset.
