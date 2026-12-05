@@ -1,5 +1,5 @@
-error: unsupported zora field type `Duration`; expected bool, char, String, OsString, PathBuf, or a numeric type
+error: unsupported zora field type `HashMap`; expected bool, char, String, OsString, PathBuf, Duration, IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, NonZero*, or a numeric type
  --> tests/ui/unsupported_type.rs:9:12
   |
-9 |     value: Duration,
-  |            ^^^^^^^^
+9 |     value: HashMap<String, String>,
+  |            ^^^^^^^^^^^^^^^^^^^^^^^

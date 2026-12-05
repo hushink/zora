@@ -486,11 +486,28 @@ fn parser_for(ty: &Type) -> syn::Result<TokenStream2> {
         "isize" => quote!(::zora::ValueParser::isize()),
         "f32" => quote!(::zora::ValueParser::f32()),
         "f64" => quote!(::zora::ValueParser::f64()),
+        "Duration" => quote!(::zora::ValueParser::duration()),
+        "IpAddr" => quote!(::zora::ValueParser::ip_addr()),
+        "Ipv4Addr" => quote!(::zora::ValueParser::ipv4_addr()),
+        "Ipv6Addr" => quote!(::zora::ValueParser::ipv6_addr()),
+        "SocketAddr" => quote!(::zora::ValueParser::socket_addr()),
+        "NonZeroU8" => quote!(::zora::ValueParser::nonzero_u8()),
+        "NonZeroU16" => quote!(::zora::ValueParser::nonzero_u16()),
+        "NonZeroU32" => quote!(::zora::ValueParser::nonzero_u32()),
+        "NonZeroU64" => quote!(::zora::ValueParser::nonzero_u64()),
+        "NonZeroU128" => quote!(::zora::ValueParser::nonzero_u128()),
+        "NonZeroUsize" => quote!(::zora::ValueParser::nonzero_usize()),
+        "NonZeroI8" => quote!(::zora::ValueParser::nonzero_i8()),
+        "NonZeroI16" => quote!(::zora::ValueParser::nonzero_i16()),
+        "NonZeroI32" => quote!(::zora::ValueParser::nonzero_i32()),
+        "NonZeroI64" => quote!(::zora::ValueParser::nonzero_i64()),
+        "NonZeroI128" => quote!(::zora::ValueParser::nonzero_i128()),
+        "NonZeroIsize" => quote!(::zora::ValueParser::nonzero_isize()),
         other => {
             return Err(syn::Error::new_spanned(
                 ty,
                 format!(
-                    "unsupported zora field type `{other}`; expected bool, char, String, OsString, PathBuf, or a numeric type"
+                    "unsupported zora field type `{other}`; expected bool, char, String, OsString, PathBuf, Duration, IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, NonZero*, or a numeric type"
                 ),
             ));
         }
