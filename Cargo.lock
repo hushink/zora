@@ -1061,7 +1061,7 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zora"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "anstyle",
  "criterion",
@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "zora-cli"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "tempfile",
  "zora",
@@ -1081,7 +1081,7 @@ dependencies = [
 
 [[package]]
 name = "zora-derive"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1092,7 +1092,7 @@ dependencies = [
 
 [[package]]
 name = "zora-doc"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "tempfile",
  "zora",
