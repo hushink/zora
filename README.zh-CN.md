@@ -1,5 +1,8 @@
 # zora
 
+[![CI](https://github.com/hushink/zora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hushink/zora/actions/workflows/ci.yml)
+[![Release](https://github.com/hushink/zora/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/hushink/zora/actions/workflows/release.yml)
+
 一个参考 cobra、面向 Rust 的现代命令行框架。
 
 [English](README.md)
@@ -235,6 +238,9 @@ Command::new("app")
 `zora-cli` 负责项目脚手架。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。
+
+发布由 release-plz 与 crates.io 信任发布自动完成；仓库配置与发布流程见
+[RELEASING.md](RELEASING.md)。
 
 ## 许可证
 

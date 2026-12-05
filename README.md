@@ -1,5 +1,8 @@
 # zora
 
+[![CI](https://github.com/hushink/zora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hushink/zora/actions/workflows/ci.yml)
+[![Release](https://github.com/hushink/zora/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/hushink/zora/actions/workflows/release.yml)
+
 A modern, cobra-inspired command-line framework for Rust.
 
 [中文文档](README.zh-CN.md)
@@ -253,6 +256,9 @@ Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
 Criterion benchmarks cover parsing and help rendering (`cargo bench -p zora`).
+
+Releases are automated with release-plz and crates.io trusted publishing; see
+[RELEASING.md](RELEASING.md) for the repository setup and release flow.
 
 ## License
 
