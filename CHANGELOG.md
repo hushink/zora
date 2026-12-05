@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.15](https://github.com/hushink/zora/compare/zora-v0.2.14...zora-v0.2.15) - 2026-12-05
+
+### Added
+
+- add mutual flag overrides
+- *(zora-cli)* support deeply nested zora add paths
+- *(zora-cli)* generate license files for MIT and Apache-2.0
+
+### Other
+
+- add user guides and examples
+- *(zora-cli)* move license year test after helpers
+
 ## [0.2.14](https://github.com/hushink/zora/compare/zora-v0.2.13...zora-v0.2.14) - 2026-12-05
 
 ### Added
