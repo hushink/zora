@@ -6,7 +6,7 @@ members = ["crates/*"]
 
 
 [workspace.package]
-version = "0.2.12"
+version = "0.2.13"
 edition = "2024"
 rust-version = "1.95"
 authors = ["weilanzhuan@gmail.com"]
