@@ -74,6 +74,8 @@ struct FieldAttrs {
     positional: bool,
     global: bool,
     required: bool,
+    require_equals: bool,
+    allow_hyphen_values: bool,
     hidden: bool,
     default: Option<String>,
     default_missing: Option<String>,
@@ -355,6 +357,8 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.value_delimiter.is_some()
             || attrs.deprecated.is_some()
             || attrs.required
+            || attrs.require_equals
+            || attrs.allow_hyphen_values
             || attrs.hidden
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
@@ -388,6 +392,8 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.default.is_some()
             || attrs.default_missing.is_some()
             || attrs.required
+            || attrs.require_equals
+            || attrs.allow_hyphen_values
             || attrs.hidden
             || attrs.env.is_some()
             || attrs.value_delimiter.is_some()
@@ -427,6 +433,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.deprecated.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
+            || attrs.require_equals
             || attrs.help_group.is_some()
             || !attrs.aliases.is_empty()
             || !attrs.annotations.is_empty()
@@ -447,6 +454,9 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
         if attrs.required {
             expr = quote!(#expr.required());
         }
+        if attrs.allow_hyphen_values {
+            expr = quote!(#expr.allow_hyphen_values());
+        }
         if let Some(help) = &attrs.help {
             let lit = LitStr::new(help, Span::call_site());
             expr = quote!(#expr.help(#lit));
@@ -459,6 +469,13 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             expr = quote!(#expr.possible_values([#(#values),*]));
         }
         return Ok(FieldSpec::Positional { expr });
+    }
+
+    if attrs.allow_hyphen_values {
+        return Err(syn::Error::new_spanned(
+            field,
+            "allow_hyphen_values is only supported on positional arguments",
+        ));
     }
 
     let (container, inner) = container(&field.ty)?;
@@ -493,6 +510,9 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     }
     if attrs.required {
         expr = quote!(#expr.required());
+    }
+    if attrs.require_equals {
+        expr = quote!(#expr.require_equals());
     }
     if let Some(default) = &attrs.default {
         let lit = LitStr::new(default, Span::call_site());
@@ -757,6 +777,10 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.global = true;
             } else if meta.path.is_ident("required") {
                 parsed.required = true;
+            } else if meta.path.is_ident("require_equals") {
+                parsed.require_equals = true;
+            } else if meta.path.is_ident("allow_hyphen_values") {
+                parsed.allow_hyphen_values = true;
             } else if meta.path.is_ident("hidden") {
                 parsed.hidden = true;
             } else if meta.path.is_ident("possible_values") {

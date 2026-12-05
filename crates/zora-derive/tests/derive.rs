@@ -196,6 +196,42 @@ fn builds_flag_aliases_and_version_templates() {
 }
 
 #[test]
+fn builds_require_equals_flags_and_hyphen_positionals() {
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(name = "app")]
+    struct App {
+        #[zora(require_equals, help = "Port")]
+        port: Option<u16>,
+        #[zora(positional, allow_hyphen_values)]
+        args: Vec<String>,
+    }
+
+    let command = App::command().action(|_| Ok(()));
+    command.validate().unwrap();
+
+    match command
+        .try_parse_from(["app", "--port=8080", "--unknown"])
+        .unwrap()
+    {
+        Parsed::Run(invocation) => {
+            assert_eq!(
+                invocation.matches().get_one::<u16>("port").copied(),
+                Some(8080)
+            );
+            let args: Vec<String> = invocation
+                .matches()
+                .get_positional_many("args")
+                .iter()
+                .map(|value| value.to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(args, ["--unknown"]);
+        }
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}
+
+#[test]
 fn derived_tree_runs_after_attaching_actions() {
     let command = App::command()
         .configure_subcommand("serve", |command| command.action(|_| Ok(())))

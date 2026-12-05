@@ -81,6 +81,15 @@ fn renders_flag_aliases() {
 }
 
 #[test]
+fn renders_require_equals_flags() {
+    let command = Command::new("app").flag(Flag::new("port", ValueParser::u16()).require_equals());
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("--port=<port>"), "{text}");
+}
+
+#[test]
 fn renders_arguments_table() {
     let text = render_markdown(&demo());
 

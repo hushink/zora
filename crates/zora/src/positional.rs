@@ -8,6 +8,7 @@ pub struct Positional {
     pub(crate) max: Option<usize>,
     pub(crate) possible_values: Vec<String>,
     pub(crate) complete_values: Option<crate::completion::CompleteFn>,
+    pub(crate) allow_hyphen_values: bool,
 }
 
 impl Positional {
@@ -30,7 +31,19 @@ impl Positional {
             max: Some(1),
             possible_values: Vec::new(),
             complete_values: None,
+            allow_hyphen_values: false,
         }
+    }
+
+    /// Allows this positional to accept values that start with a hyphen.
+    pub fn allow_hyphen_values(mut self) -> Self {
+        self.allow_hyphen_values = true;
+        self
+    }
+
+    /// Returns whether this positional accepts values that start with a hyphen.
+    pub fn allows_hyphen_values(&self) -> bool {
+        self.allow_hyphen_values
     }
 
     /// Sets the description shown in help and generated documentation.

@@ -15,8 +15,9 @@ cobra.
 ## Highlights
 
 - GNU/POSIX parsing: `--flag value`, `--flag=value`, `-fvalue`, `-f=value`,
-  short-flag clusters, `--` terminator, interspersed positionals, and
-  optional-value flags such as `--color[=WHEN]`.
+  short-flag clusters, `--` terminator, interspersed positionals,
+  optional-value flags such as `--color[=WHEN]`, require-equals values, and
+  hyphen-prefixed positional values.
 - Persistent flags inherited by subcommands, declarative positionals, typed
   values (`ValueParser`) with `get_one` / `get_many` / `try_get_*`, including
   durations, IP/socket addresses, and NonZero integers.
@@ -204,7 +205,9 @@ or positional help unless an explicit attribute overrides them;
 `#[zora(value_delimiter = ',')]` splits delimited values,
 `#[zora(deprecated = "...")]` marks commands or flags deprecated,
 `#[zora(alias = "...")]` adds a command alias on structs/enums or a long flag
-alias on fields, `#[zora(version_template = "...")]` customizes `--version`
+alias on fields, `#[zora(require_equals)]` requires `--flag=<value>` for a flag,
+`#[zora(allow_hyphen_values)]` lets a positional accept hyphen-prefixed values,
+`#[zora(version_template = "...")]` customizes `--version`
 output with `{name}` and `{version}` placeholders,
 `#[zora(ignore_unknown_flags)]` drops unrecognized flags,
 `#[zora(error_prefix = "...")]` prefixes reported errors,
@@ -326,6 +329,9 @@ Command::new("app")
     .annotation("owner", "platform") // arbitrary command metadata
     .action(|_| Ok(()));
 ```
+
+Flags can require `--flag=<value>` with `.require_equals()`, and positionals
+can accept values beginning with `-` via `.allow_hyphen_values()`.
 
 Flags can be collected under a heading in `--help` with
 `.flag_group(Group::new("network", "Network"))` and `.help_group("network")` on
