@@ -286,6 +286,58 @@ fn builds_overriding_flags() {
 }
 
 #[test]
+fn derives_flag_name_normalization() {
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(name = "app", normalize_flag_names)]
+    struct App {
+        output_dir: bool,
+    }
+
+    let command = App::command().action(|_| Ok(()));
+
+    match command.try_parse_from(["app", "--output_dir"]).unwrap() {
+        Parsed::Run(invocation) => assert!(invocation.matches().get_flag("output-dir")),
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}
+
+#[test]
+fn derives_external_subcommands_and_traversal() {
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(
+        name = "app",
+        allow_external_subcommands,
+        traverse_children,
+        normalize_flag_names
+    )]
+    struct App {
+        #[zora(skip)]
+        marker: (),
+    }
+
+    let command = App::command().action(|_| Ok(()));
+
+    match command
+        .try_parse_from(["app", "plugin", "--foo", "bar"])
+        .unwrap()
+    {
+        Parsed::Run(invocation) => {
+            let (name, args) = invocation.matches().external_subcommand().unwrap();
+            assert_eq!(name, "plugin");
+            assert_eq!(
+                args.iter()
+                    .map(|arg| arg.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>(),
+                ["--foo", "bar"]
+            );
+        }
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}
+
+#[test]
 fn derived_tree_runs_after_attaching_actions() {
     let command = App::command()
         .configure_subcommand("serve", |command| command.action(|_| Ok(())))

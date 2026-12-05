@@ -1,0 +1,6 @@
+error: flatten fields cannot have other zora attributes
+  --> tests/ui/flatten_conflict.rs:9:5
+   |
+ 9 | /     #[zora(flatten, help = "not allowed")]
+10 | |     inner: Inner,
+   | |________________^

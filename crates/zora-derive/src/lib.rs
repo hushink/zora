@@ -54,6 +54,9 @@ struct CommandAttrs {
     disable_flag_parsing: bool,
     allow_unknown_flags: bool,
     ignore_unknown_flags: bool,
+    allow_external_subcommands: bool,
+    traverse_children: bool,
+    normalize_flag_names: bool,
     error_prefix: Option<String>,
     annotations: Vec<(String, String)>,
     action: Option<syn::Path>,
@@ -307,6 +310,15 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     }
     if attrs.ignore_unknown_flags {
         expr = quote!(#expr.ignore_unknown_flags());
+    }
+    if attrs.normalize_flag_names {
+        expr = quote!(#expr.enable_flag_normalization());
+    }
+    if attrs.allow_external_subcommands {
+        expr = quote!(#expr.allow_external_subcommands());
+    }
+    if attrs.traverse_children {
+        expr = quote!(#expr.traverse_children());
     }
     if let Some(prefix) = &attrs.error_prefix {
         let lit = LitStr::new(prefix, Span::call_site());
@@ -729,6 +741,12 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.allow_unknown_flags = true;
             } else if meta.path.is_ident("ignore_unknown_flags") {
                 parsed.ignore_unknown_flags = true;
+            } else if meta.path.is_ident("normalize_flag_names") {
+                parsed.normalize_flag_names = true;
+            } else if meta.path.is_ident("allow_external_subcommands") {
+                parsed.allow_external_subcommands = true;
+            } else if meta.path.is_ident("traverse_children") {
+                parsed.traverse_children = true;
             } else if meta.path.is_ident("error_prefix") {
                 parsed.error_prefix = Some(string_value(&meta)?);
             } else if meta.path.is_ident("annotation") {
