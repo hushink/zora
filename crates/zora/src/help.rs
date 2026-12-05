@@ -473,8 +473,64 @@ impl Command {
             return Ok(false);
         }
         writeln!(writer, "{}", styled_heading("Flags:", color))?;
-        write_flag_rows(writer, flags, self.sort_flags, term_width)?;
+        self.write_flag_rows_grouped(color, term_width, flags, writer)?;
         Ok(true)
+    }
+
+    fn write_flag_rows_grouped(
+        &self,
+        color: bool,
+        term_width: usize,
+        flags: &[&Flag],
+        writer: &mut dyn Write,
+    ) -> io::Result<()> {
+        if self.flag_groups.is_empty() {
+            return write_flag_rows(writer, flags, self.sort_flags, term_width);
+        }
+
+        let known: Vec<&str> = self
+            .flag_groups
+            .iter()
+            .map(|group| group.id.as_str())
+            .collect();
+        let ungrouped: Vec<&Flag> = flags
+            .iter()
+            .copied()
+            .filter(|flag| {
+                flag.help_group
+                    .as_deref()
+                    .is_none_or(|id| !known.contains(&id))
+            })
+            .collect();
+        let mut wrote = false;
+        if !ungrouped.is_empty() {
+            write_flag_rows(writer, &ungrouped, self.sort_flags, term_width)?;
+            wrote = true;
+        }
+
+        let mut groups: Vec<&Group> = self.flag_groups.iter().collect();
+        groups.sort_by_key(|group| group.order);
+        for group in groups {
+            let grouped: Vec<&Flag> = flags
+                .iter()
+                .copied()
+                .filter(|flag| flag.help_group.as_deref() == Some(group.id.as_str()))
+                .collect();
+            if grouped.is_empty() {
+                continue;
+            }
+            if wrote {
+                writeln!(writer)?;
+            }
+            writeln!(
+                writer,
+                "  {}",
+                styled_heading(&format!("{}:", group.heading), color)
+            )?;
+            write_flag_rows(writer, &grouped, self.sort_flags, term_width)?;
+            wrote = true;
+        }
+        Ok(())
     }
 
     fn write_global_flags_section(

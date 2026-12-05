@@ -1,4 +1,4 @@
-/// A heading group for subcommands in help output.
+/// A heading group for subcommands or flags in help output.
 #[derive(Debug, Clone)]
 pub struct Group {
     pub(crate) id: String,

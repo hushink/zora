@@ -12,6 +12,7 @@ pub struct Flag {
     pub(crate) default_missing_value: Option<OsString>,
     pub(crate) env: Option<String>,
     pub(crate) help: Option<String>,
+    pub(crate) help_group: Option<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
     pub(crate) multiple: bool,
@@ -44,6 +45,7 @@ impl Flag {
             default_missing_value: None,
             env: None,
             help: None,
+            help_group: None,
             hidden: false,
             deprecated: None,
             multiple: false,
@@ -90,6 +92,17 @@ impl Flag {
     pub fn help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
+    }
+
+    /// Assigns this flag to a help group.
+    pub fn help_group(mut self, id: impl Into<String>) -> Self {
+        self.help_group = Some(id.into());
+        self
+    }
+
+    /// Returns the flag's help group identifier.
+    pub fn help_group_id(&self) -> Option<&str> {
+        self.help_group.as_deref()
     }
 
     /// Marks the flag as deprecated with an explanatory message.

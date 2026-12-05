@@ -4,7 +4,7 @@ use zora_derive::{ZoraParser, ZoraSubcommand};
 #[allow(dead_code)]
 #[zora(
     name = "__NAME__",
-    about = "__NAME__ command-line application",
+    about = "__ABOUT__",
     version = "0.1.0"
 )]
 struct App {

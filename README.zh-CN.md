@@ -99,9 +99,12 @@ zora new my-app
 zora new my-app --builder
 zora new my-app --git
 zora new my-app --path ./services
+zora new my-app --description "部署助手" --author "Ada" --license MIT
 ```
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
+`--description`、`--author`、`--license` 会写入 `Cargo.toml`，description
+同时作为应用的 about 文本；生成的项目依赖当前 zora 发布线。
 
 ## Shell 补全
 
@@ -135,6 +138,10 @@ Command::new("app").subcommand(
 之前已解析的 flag 状态（尽力而为）。待填值 flag、`--flag=` 以及 `-f=value` 这类短
 flag 内联值也会自动补全。补全候选还包含合成的 `help`、`completion` 命令、它们
 的目标以及支持的 shell。生成的脚本会在目标 shell 支持时应用 `Directive`。
+
+回调可用 `CompletionResult::with_active_help("pick a profile")` 附加提示。
+ActiveHelp 会在候选之后以 `:activehelp` 协议行输出，生成的脚本会在 shell
+的消息区域显示。
 
 ## Async
 
@@ -264,6 +271,10 @@ Command::new("app")
     .annotation("owner", "platform") // 任意命令元数据
     .action(|_| Ok(()));
 ```
+
+可用 `.flag_group(Group::new("network", "Network"))` 与每个 flag 上的
+`.help_group("network")` 在 `--help` 中按标题归类。分组会排在未分组 flag
+之后，并按 `Group::order` 排序；引用不存在的分组会导致校验失败。
 
 ## 状态
 

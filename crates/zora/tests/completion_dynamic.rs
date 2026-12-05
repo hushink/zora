@@ -30,6 +30,22 @@ fn command_callback_returns_children() {
 }
 
 #[test]
+fn callback_can_return_active_help() {
+    let command = Command::new("app").subcommand(
+        Command::new("deploy")
+            .complete_children(|_| {
+                CompletionResult::new(vec![Candidate::new("blue")], Directive::Default)
+                    .with_active_help("pick a color")
+            })
+            .action(|_| Ok(())),
+    );
+
+    let result = complete(&command, &["deploy", ""]);
+
+    assert_eq!(result.active_help(), ["pick a color"]);
+}
+
+#[test]
 fn flag_callback_completes_values() {
     let command = Command::new("app")
         .flag(
