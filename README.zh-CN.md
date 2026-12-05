@@ -22,7 +22,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
   persistent post-run（叶 → 根）。
 - 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、对 CJK 友好的终端宽度折行。
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
-- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、环境变量回退、未知 flag 透传、前缀匹配、命令分组。
+- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、环境变量回退、未知 flag 透传、前缀匹配、命令分组、command/flag annotations。
 - 可选 `async` handler，不绑定任何 runtime。
 - 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man 文档生成）与
   `zora-cli`（项目脚手架）。
@@ -215,6 +215,9 @@ zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
 ```
 
+使用 `render_man_with_options` 或 `write_man_tree_with_options` 配合
+`ManOptions` 可设置 man section、date、source 和 manual 名称。
+
 当不同父命令下存在同名子命令时，使用嵌套写入接口：更深层命令会写入以父命令
 命名的目录，避免互相覆盖。
 
@@ -254,8 +257,11 @@ Command::new("app")
     .disable_suggestions()
     .silence_usage()                 // 用法错误中省略 usage
     .silence_errors()                // 完全关闭错误输出
+    .error_prefix("fatal:")          // 自定义错误前缀
     .disable_flag_parsing()          // 透传原始参数（wrapper 命令）
     .allow_unknown_flags()           // 未知 flag 保留为位置参数
+    .ignore_unknown_flags()          // 忽略未知 flag
+    .annotation("owner", "platform") // 任意命令元数据
     .action(|_| Ok(()));
 ```
 

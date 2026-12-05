@@ -27,7 +27,7 @@ cobra.
 - Shell completion for bash, zsh, fish, and PowerShell, with dynamic callbacks.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands/flags,
   custom flag value placeholders, environment-variable fallbacks, unknown-flag
-  passthrough, prefix matching, and command groups.
+  passthrough, prefix matching, command groups, and command/flag annotations.
 - Opt-in `async` handlers with no runtime dependency.
 - Companion crates: `zora-derive` for derives, `zora-doc` for Markdown and man
   page generation, and `zora-cli` for project scaffolding.
@@ -235,6 +235,9 @@ zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
 ```
 
+Use `render_man_with_options` or `write_man_tree_with_options` with
+`ManOptions` to set the man section, date, source, and manual name.
+
 Use the nested writers when same-named commands exist under different parents;
 deeper descendants are then placed in parent-named directories.
 
@@ -274,8 +277,11 @@ Command::new("app")
     .disable_suggestions()
     .silence_usage()                 // omit usage from usage errors
     .silence_errors()                // suppress error output entirely
+    .error_prefix("fatal:")          // custom error prefix
     .disable_flag_parsing()          // forward raw arguments (wrapper commands)
     .allow_unknown_flags()           // keep unknown flags as positionals
+    .ignore_unknown_flags()          // drop unknown flags
+    .annotation("owner", "platform") // arbitrary command metadata
     .action(|_| Ok(()));
 ```
 

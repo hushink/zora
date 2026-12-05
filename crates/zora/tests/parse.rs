@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+
 use zora::{Command, Flag, Invocation, Parsed, Positional, ValueParser};
 
 fn bool_flag(name: &str) -> Flag {
@@ -55,6 +57,67 @@ fn mixed_unknown_short_clusters_are_collected_whole() {
         .map(|value| value.to_string_lossy().into_owned())
         .collect();
     assert_eq!(args, ["-vx"]);
+}
+
+#[test]
+fn unknown_flags_are_ignored_when_enabled() {
+    let command = runnable("app")
+        .ignore_unknown_flags()
+        .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+        .positional(Positional::new("file").optional());
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "-v", "--unknown", "--other=1", "-x", "file.txt"])
+            .unwrap(),
+    );
+
+    assert!(invocation.matches().get_flag("verbose"));
+    assert_eq!(
+        invocation.matches().get_positional("file"),
+        Some(OsStr::new("file.txt"))
+    );
+}
+
+#[test]
+fn unknown_short_cluster_is_ignored_whole() {
+    let command = runnable("app")
+        .ignore_unknown_flags()
+        .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+        .positional(Positional::new("args").num_args(0..));
+
+    let invocation = expect_run(command.try_parse_from(["app", "-vx"]).unwrap());
+
+    assert!(!invocation.matches().get_flag("verbose"));
+    assert!(invocation.matches().get_positional_many("args").is_empty());
+}
+
+#[test]
+fn negative_numbers_remain_positionals_with_ignored_unknown_flags() {
+    let command = runnable("app")
+        .ignore_unknown_flags()
+        .positional(Positional::new("number"));
+
+    let invocation = expect_run(command.try_parse_from(["app", "-5"]).unwrap());
+
+    assert_eq!(
+        invocation.matches().get_positional("number"),
+        Some(OsStr::new("-5"))
+    );
+}
+
+#[test]
+fn allow_and_ignore_unknown_flags_conflict() {
+    let error = runnable("app")
+        .allow_unknown_flags()
+        .ignore_unknown_flags()
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        error.to_string().contains("cannot be used together"),
+        "{error}"
+    );
 }
 
 #[test]

@@ -9,6 +9,83 @@ use std::path::{Path, PathBuf};
 
 use zora::{Command, Flag, Positional};
 
+/// Options for man page generation.
+#[derive(Debug, Clone)]
+pub struct ManOptions {
+    section: String,
+    date: Option<String>,
+    source: Option<String>,
+    manual: Option<String>,
+}
+
+impl Default for ManOptions {
+    fn default() -> Self {
+        Self {
+            section: "1".to_owned(),
+            date: None,
+            source: None,
+            manual: None,
+        }
+    }
+}
+
+impl ManOptions {
+    /// Creates options with the default man section (`1`).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the man section.
+    pub fn section(mut self, section: impl Into<String>) -> Self {
+        self.section = section.into();
+        self
+    }
+
+    /// Sets the date shown in the man page header.
+    pub fn date(mut self, date: impl Into<String>) -> Self {
+        self.date = Some(date.into());
+        self
+    }
+
+    /// Sets the source shown in the man page header.
+    pub fn source(mut self, source: impl Into<String>) -> Self {
+        self.source = Some(source.into());
+        self
+    }
+
+    /// Sets the manual name shown in the man page header.
+    pub fn manual(mut self, manual: impl Into<String>) -> Self {
+        self.manual = Some(manual.into());
+        self
+    }
+
+    fn section_value(&self) -> &str {
+        if self.section.is_empty() {
+            "1"
+        } else {
+            &self.section
+        }
+    }
+
+    fn section_suffix(&self) -> String {
+        let suffix: String = self
+            .section_value()
+            .chars()
+            .filter(|character| character.is_ascii_alphanumeric())
+            .collect();
+        if suffix.is_empty() {
+            "1".to_owned()
+        } else {
+            suffix
+        }
+    }
+}
+
+fn th_quote(value: &str) -> String {
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
 /// Renders Markdown documentation for a command.
 pub fn render_markdown(command: &Command) -> String {
     render_markdown_with_inherited(command, &[])
@@ -159,15 +236,48 @@ pub fn render_man(command: &Command) -> String {
     render_man_with_inherited(command, &[])
 }
 
+/// Renders a man page for a command with custom header options.
+pub fn render_man_with_options(command: &Command, options: &ManOptions) -> String {
+    render_man_with_inherited_and_options(command, &[], options)
+}
+
 /// Renders a man page for a command, listing persistent flags inherited from
 /// ancestor commands under a `GLOBAL OPTIONS` section.
 pub fn render_man_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
-    render_man_inner(command, inherited, &command.usage())
+    render_man_with_inherited_and_options(command, inherited, &ManOptions::default())
 }
 
-fn render_man_inner(command: &Command, inherited: &[&Flag], usage: &str) -> String {
+/// Renders a man page with inherited flags and custom header options.
+pub fn render_man_with_inherited_and_options(
+    command: &Command,
+    inherited: &[&Flag],
+    options: &ManOptions,
+) -> String {
+    render_man_inner(command, inherited, &command.usage(), options)
+}
+
+fn render_man_inner(
+    command: &Command,
+    inherited: &[&Flag],
+    usage: &str,
+    options: &ManOptions,
+) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, ".TH {} 1", command.name().to_uppercase());
+    let mut header = format!(
+        ".TH {} {}",
+        command.name().to_uppercase(),
+        options.section_value()
+    );
+    if options.date.is_some() || options.source.is_some() || options.manual.is_some() {
+        for value in [&options.date, &options.source, &options.manual] {
+            header.push(' ');
+            match value {
+                Some(value) => header.push_str(&th_quote(value)),
+                None => header.push_str("\"\""),
+            }
+        }
+    }
+    let _ = writeln!(out, "{header}");
     let _ = writeln!(out, ".SH NAME");
     let _ = writeln!(
         out,
@@ -322,6 +432,15 @@ pub fn write_man_tree(
     command: &Command,
     directory: impl AsRef<Path>,
 ) -> std::io::Result<Vec<PathBuf>> {
+    write_man_tree_with_options(command, directory, &ManOptions::default())
+}
+
+/// Writes man pages with custom header options.
+pub fn write_man_tree_with_options(
+    command: &Command,
+    directory: impl AsRef<Path>,
+    options: &ManOptions,
+) -> std::io::Result<Vec<PathBuf>> {
     let directory = directory.as_ref();
     fs::create_dir_all(directory)?;
 
@@ -333,6 +452,7 @@ pub fn write_man_tree(
         directory,
         &command_path,
         &[],
+        options,
         &mut written,
     )?;
     Ok(written)
@@ -348,6 +468,15 @@ pub fn write_man_tree_nested(
     command: &Command,
     directory: impl AsRef<Path>,
 ) -> std::io::Result<Vec<PathBuf>> {
+    write_man_tree_nested_with_options(command, directory, &ManOptions::default())
+}
+
+/// Writes nested man pages with custom header options.
+pub fn write_man_tree_nested_with_options(
+    command: &Command,
+    directory: impl AsRef<Path>,
+    options: &ManOptions,
+) -> std::io::Result<Vec<PathBuf>> {
     let directory = directory.as_ref();
     fs::create_dir_all(directory)?;
 
@@ -360,6 +489,7 @@ pub fn write_man_tree_nested(
         &command_path,
         true,
         &[],
+        options,
         &mut written,
     )?;
     Ok(written)
@@ -400,19 +530,21 @@ fn write_markdown_recursive(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_man_recursive(
     root: &Command,
     command: &Command,
     directory: &Path,
     command_path: &[String],
     inherited: &[&Flag],
+    options: &ManOptions,
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
     let usage = root
         .usage_for_path(command_path)
         .unwrap_or_else(|| command.usage());
-    let path = directory.join(format!("{}.1", command.name()));
-    fs::write(&path, render_man_inner(command, inherited, &usage))?;
+    let path = directory.join(format!("{}.{}", command.name(), options.section_suffix()));
+    fs::write(&path, render_man_inner(command, inherited, &usage, options))?;
     written.push(path);
 
     let mut child_inherited: Vec<&Flag> = inherited.to_vec();
@@ -426,6 +558,7 @@ fn write_man_recursive(
             directory,
             &child_path,
             &child_inherited,
+            options,
             written,
         )?;
     }
@@ -486,6 +619,7 @@ fn write_markdown_nested(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_man_nested(
     root: &Command,
     command: &Command,
@@ -493,13 +627,14 @@ fn write_man_nested(
     command_path: &[String],
     is_root: bool,
     inherited: &[&Flag],
+    options: &ManOptions,
     written: &mut Vec<PathBuf>,
 ) -> std::io::Result<()> {
     let usage = root
         .usage_for_path(command_path)
         .unwrap_or_else(|| command.usage());
-    let path = file_directory.join(format!("{}.1", command.name()));
-    fs::write(&path, render_man_inner(command, inherited, &usage))?;
+    let path = file_directory.join(format!("{}.{}", command.name(), options.section_suffix()));
+    fs::write(&path, render_man_inner(command, inherited, &usage, options))?;
     written.push(path);
 
     let child_directory = if is_root {
@@ -523,6 +658,7 @@ fn write_man_nested(
             &child_path,
             false,
             &child_inherited,
+            options,
             written,
         )?;
     }

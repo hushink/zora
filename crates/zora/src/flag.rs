@@ -1,4 +1,5 @@
 use crate::ValueParser;
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 
 /// A command-line flag.
@@ -18,6 +19,7 @@ pub struct Flag {
     pub(crate) possible_values: Vec<String>,
     pub(crate) complete_values: Option<crate::completion::CompleteFn>,
     pub(crate) parser: ValueParser,
+    pub(crate) annotations: BTreeMap<String, String>,
 }
 
 impl Flag {
@@ -49,6 +51,7 @@ impl Flag {
             possible_values: Vec::new(),
             complete_values: None,
             parser,
+            annotations: BTreeMap::new(),
         }
     }
 
@@ -210,5 +213,16 @@ impl Flag {
     /// Returns the environment variable used as a fallback.
     pub fn env_var(&self) -> Option<&str> {
         self.env.as_deref()
+    }
+
+    /// Adds arbitrary metadata to this flag.
+    pub fn annotation(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.annotations.insert(key.into(), value.into());
+        self
+    }
+
+    /// Returns the flag's annotations.
+    pub fn annotations(&self) -> &BTreeMap<String, String> {
+        &self.annotations
     }
 }

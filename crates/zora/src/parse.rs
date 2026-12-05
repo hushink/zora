@@ -111,6 +111,9 @@ impl Command {
                         positional_tokens.push(OsString::from(text));
                         continue;
                     }
+                    if current.ignore_unknown_flags {
+                        continue;
+                    }
                     return Err(attach_path(unknown_flag(name, current, &inherited), &path));
                 };
                 let raw = if flag.parser.takes_value {
@@ -144,12 +147,13 @@ impl Command {
                     return Ok(version_request(&path));
                 }
                 let first = text[1..].chars().next().expect("checked length");
-                let is_positional = (looks_like_negative_number(text)
-                    && find_shorthand(current, &inherited, first).is_none())
-                    || (current.allow_unknown_flags
-                        && !shorthands_resolvable(text, current, &inherited));
-                if is_positional {
+                let negative = looks_like_negative_number(text)
+                    && find_shorthand(current, &inherited, first).is_none();
+                let resolvable = shorthands_resolvable(text, current, &inherited);
+                if negative || (current.allow_unknown_flags && !resolvable) {
                     positional_tokens.push(token);
+                } else if current.ignore_unknown_flags && !resolvable {
+                    continue;
                 } else {
                     parse_shorthands(text, current, &inherited, &mut argv, &mut flag_values)
                         .map_err(|error| attach_path(error, &path))?;
