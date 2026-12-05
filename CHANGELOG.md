@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.16](https://github.com/hushink/zora/compare/zora-v0.2.15...zora-v0.2.16) - 2026-12-05
+
+### Added
+
+- *(zora)* add flag normalization, external subcommands, and traversal
+- *(zora-derive)* expose normalization, external subcommands, and traversal
+- *(zora-cli)* validate add paths and generate more licenses
+
+### Other
+
+- add an mdbook and document the new features
+
 ## [0.2.15](https://github.com/hushink/zora/compare/zora-v0.2.14...zora-v0.2.15) - 2026-12-05
 
 ### Added
