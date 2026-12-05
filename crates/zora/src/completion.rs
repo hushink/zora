@@ -404,6 +404,10 @@ impl Command {
                     .push(token.clone());
                 continue;
             }
+            if current.disable_flag_parsing {
+                positional_count += 1;
+                continue;
+            }
             if after_terminator {
                 positional_count += 1;
                 continue;
@@ -562,6 +566,7 @@ impl Command {
         }
 
         if !after_terminator
+            && !current.disable_flag_parsing
             && let Some((name, value_partial)) = partial
                 .strip_prefix("--")
                 .and_then(|rest| rest.split_once('='))
@@ -574,6 +579,7 @@ impl Command {
         }
 
         if !after_terminator
+            && !current.disable_flag_parsing
             && let Some(body) = partial.strip_prefix('-')
             && !body.starts_with('-')
             && let Some((flag, value_partial)) = short_inline_value(body, current, &inherited)
@@ -581,7 +587,7 @@ impl Command {
             return complete_value(flag, value_partial);
         }
 
-        if !after_terminator && partial.starts_with("--") {
+        if !after_terminator && !current.disable_flag_parsing && partial.starts_with("--") {
             let candidates = all_flags(current, &inherited)
                 .into_iter()
                 .filter(|flag| flag.deprecated.is_none() && !flag.hidden)
@@ -596,7 +602,11 @@ impl Command {
             return CompletionResult::new(candidates, Directive::Default);
         }
 
-        if !after_terminator && partial.starts_with('-') && !partial.starts_with("--") {
+        if !after_terminator
+            && !current.disable_flag_parsing
+            && partial.starts_with('-')
+            && !partial.starts_with("--")
+        {
             let mut candidates = Vec::new();
             for flag in all_flags(current, &inherited) {
                 if flag.deprecated.is_some() || flag.hidden {

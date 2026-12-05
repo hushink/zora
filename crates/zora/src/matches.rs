@@ -157,6 +157,11 @@ impl Matches {
             .map(OsString::as_os_str)
     }
 
+    /// Returns every value of a positional argument, in command-line order.
+    pub fn get_positional_many(&self, name: &str) -> &[OsString] {
+        self.positionals.get(name).map(Vec::as_slice).unwrap_or(&[])
+    }
+
     /// Returns the number of positional arguments before a `--` terminator.
     ///
     /// Returns `None` when `--` was not present.

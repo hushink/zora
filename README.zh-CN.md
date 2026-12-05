@@ -222,6 +222,7 @@ Command::new("app")
     .disable_suggestions()
     .silence_usage()                 // 用法错误中省略 usage
     .silence_errors()                // 完全关闭错误输出
+    .disable_flag_parsing()          // 透传原始参数（wrapper 命令）
     .action(|_| Ok(()));
 ```
 

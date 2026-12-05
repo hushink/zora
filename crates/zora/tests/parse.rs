@@ -16,6 +16,31 @@ fn expect_run(parsed: Parsed) -> Invocation {
 }
 
 #[test]
+fn disabled_flag_parsing_collects_raw_arguments() {
+    let command = runnable("app").subcommand(
+        Command::new("exec")
+            .disable_flag_parsing()
+            .positional(Positional::new("args").num_args(0..))
+            .action(|_| Ok(())),
+    );
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "exec", "--foo", "bar", "--", "baz", "-x"])
+            .unwrap(),
+    );
+
+    assert_eq!(invocation.path(), ["app", "exec"]);
+    let args: Vec<String> = invocation
+        .matches()
+        .get_positional_many("args")
+        .iter()
+        .map(|value| value.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(args, ["--foo", "bar", "--", "baz", "-x"]);
+}
+
+#[test]
 fn optional_value_flag_uses_missing_value_without_consuming_next_token() {
     let command = runnable("app")
         .flag(Flag::new("color", ValueParser::string()).default_missing_value("auto"))

@@ -208,6 +208,28 @@ fn reads_default_subcommands() {
 
 #[derive(ZoraParser)]
 #[allow(dead_code)]
+#[zora(name = "exec", disable_flag_parsing)]
+struct Passthrough {
+    #[zora(positional)]
+    args: Vec<String>,
+}
+
+#[test]
+fn reads_disable_flag_parsing() {
+    let command = Passthrough::command().action(|_| Ok(()));
+    let invocation = match command
+        .try_parse_from(["exec", "--flag", "-x", "value"])
+        .unwrap()
+    {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+
+    assert_eq!(invocation.matches().get_positional_many("args").len(), 3);
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
 #[zora(name = "app")]
 struct OptionalValue {
     #[zora(default_missing = "auto")]

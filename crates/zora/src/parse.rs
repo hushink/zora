@@ -71,6 +71,10 @@ impl Command {
         let mut args_len_at_dash: Option<usize> = None;
 
         while let Some(token) = argv.next() {
+            if current.disable_flag_parsing {
+                positional_tokens.push(token);
+                continue;
+            }
             if after_terminator {
                 positional_tokens.push(token);
                 continue;

@@ -36,6 +36,7 @@ pub struct Command {
     pub(crate) prefix_matching: bool,
     pub(crate) silence_errors: bool,
     pub(crate) silence_usage: bool,
+    pub(crate) disable_flag_parsing: bool,
     pub(crate) aliases: Vec<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -180,6 +181,7 @@ impl Command {
             prefix_matching: false,
             silence_errors: false,
             silence_usage: false,
+            disable_flag_parsing: false,
             aliases: Vec::new(),
             hidden: false,
             deprecated: None,
@@ -331,6 +333,15 @@ impl Command {
     /// Suppresses the usage line appended to usage and build errors.
     pub fn silence_usage(mut self) -> Self {
         self.silence_usage = true;
+        self
+    }
+
+    /// Stops parsing flags and subcommands once this command is selected.
+    ///
+    /// Every remaining token, including `--`, is collected as a positional
+    /// argument. Declare a variadic positional to accept arbitrary arguments.
+    pub fn disable_flag_parsing(mut self) -> Self {
+        self.disable_flag_parsing = true;
         self
     }
 

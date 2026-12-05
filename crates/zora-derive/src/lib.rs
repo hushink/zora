@@ -49,6 +49,7 @@ struct CommandAttrs {
     default_subcommand: Option<String>,
     aliases: Vec<String>,
     hidden: bool,
+    disable_flag_parsing: bool,
     action: Option<syn::Path>,
     action_async: Option<syn::Path>,
     persistent_pre_run_async: Option<syn::Path>,
@@ -255,6 +256,9 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     }
     if attrs.hidden {
         expr = quote!(#expr.hidden());
+    }
+    if attrs.disable_flag_parsing {
+        expr = quote!(#expr.disable_flag_parsing());
     }
     if let Some(action) = &attrs.action {
         expr = quote!(#expr.action(#action));
@@ -515,6 +519,8 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.aliases.push(string_value(&meta)?);
             } else if meta.path.is_ident("hidden") {
                 parsed.hidden = true;
+            } else if meta.path.is_ident("disable_flag_parsing") {
+                parsed.disable_flag_parsing = true;
             } else if meta.path.is_ident("action") {
                 let value = string_value(&meta)?;
                 parsed.action =

@@ -238,6 +238,7 @@ Command::new("app")
     .disable_suggestions()
     .silence_usage()                 // omit usage from usage errors
     .silence_errors()                // suppress error output entirely
+    .disable_flag_parsing()          // forward raw arguments (wrapper commands)
     .action(|_| Ok(()));
 ```
 

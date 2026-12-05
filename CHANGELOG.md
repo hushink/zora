@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Flag::default_missing_value` (and `#[zora(default_missing = "...")]`)
   supports optional-value flags such as `--color[=WHEN]` without consuming the
   following token.
+- `Command::disable_flag_parsing` (and `#[zora(disable_flag_parsing)]`) forwards
+  all remaining tokens, including flags and `--`, to a variadic positional;
+  `Matches::get_positional_many` reads the collected values.
 - `Command::persistent_flags` for reading the flags a command exposes to its
   descendants.
 - `Command::configure_subcommand` for attaching behavior to derived trees.

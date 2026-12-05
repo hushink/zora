@@ -128,6 +128,24 @@ fn completes_help_targets() {
 }
 
 #[test]
+fn disabled_flag_parsing_does_not_complete_flags() {
+    let command = Command::new("app").subcommand(
+        Command::new("exec")
+            .disable_flag_parsing()
+            .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+            .positional(
+                Positional::new("args")
+                    .num_args(0..)
+                    .possible_values(["one"]),
+            ),
+    );
+
+    assert_eq!(values(&complete(&command, &["exec", "o"])), ["one"]);
+    assert!(values(&complete(&command, &["exec", "--"])).is_empty());
+    assert!(values(&complete(&command, &["exec", "-"])).is_empty());
+}
+
+#[test]
 fn completes_explicit_values_for_optional_flags() {
     let command = Command::new("app")
         .flag(
