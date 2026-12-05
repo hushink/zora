@@ -82,6 +82,26 @@ impl ValueParser {
         }
     }
 
+    /// Creates a parser for single-character values.
+    pub fn char() -> Self {
+        Self {
+            parse: |value| {
+                let text = value
+                    .to_str()
+                    .ok_or_else(|| "value is not valid UTF-8".to_owned())?;
+                let mut characters = text.chars();
+                let Some(character) = characters.next() else {
+                    return Err("expected a single character".to_owned());
+                };
+                if characters.next().is_some() {
+                    return Err("expected a single character".to_owned());
+                }
+                Ok(Box::new(character) as ParsedAny)
+            },
+            takes_value: true,
+        }
+    }
+
     /// Creates a parser for filesystem paths.
     pub fn path() -> Self {
         Self {
@@ -121,11 +141,13 @@ impl ValueParser {
     numeric_parser!(u16, u16);
     numeric_parser!(u32, u32);
     numeric_parser!(u64, u64);
+    numeric_parser!(u128, u128);
     numeric_parser!(usize, usize);
     numeric_parser!(i8, i8);
     numeric_parser!(i16, i16);
     numeric_parser!(i32, i32);
     numeric_parser!(i64, i64);
+    numeric_parser!(i128, i128);
     numeric_parser!(isize, isize);
     numeric_parser!(f32, f32);
     numeric_parser!(f64, f64);

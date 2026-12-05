@@ -1,5 +1,5 @@
-error: unsupported zora field type `char`; expected bool, String, OsString, PathBuf, or a numeric type
- --> tests/ui/unsupported_type.rs:7:12
+error: unsupported zora field type `Duration`; expected bool, char, String, OsString, PathBuf, or a numeric type
+ --> tests/ui/unsupported_type.rs:9:12
   |
-7 |     value: char,
-  |            ^^^^
+9 |     value: Duration,
+  |            ^^^^^^^^

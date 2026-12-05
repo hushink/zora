@@ -24,6 +24,48 @@ impl FromStr for Mode {
 #[derive(ZoraParser)]
 #[allow(dead_code)]
 #[zora(name = "app")]
+struct PrimitiveValues {
+    separator: char,
+    big: u128,
+    signed: i128,
+}
+
+#[test]
+fn parses_char_and_128_bit_fields() {
+    let command = PrimitiveValues::command().action(|_| Ok(()));
+    let invocation = match command
+        .try_parse_from([
+            "app",
+            "--separator",
+            ",",
+            "--big",
+            "340282366920938463463374607431768211455",
+            "--signed",
+            "-170141183460469231731687303715884105728",
+        ])
+        .unwrap()
+    {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+
+    assert_eq!(
+        invocation.matches().get_one::<char>("separator").copied(),
+        Some(',')
+    );
+    assert_eq!(
+        invocation.matches().get_one::<u128>("big").copied(),
+        Some(u128::MAX)
+    );
+    assert_eq!(
+        invocation.matches().get_one::<i128>("signed").copied(),
+        Some(i128::MIN)
+    );
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+#[zora(name = "app")]
 struct CustomParser {
     #[zora(value_parser = "zora::ValueParser::from_str::<Mode>()")]
     mode: Mode,

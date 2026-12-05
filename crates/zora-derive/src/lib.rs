@@ -468,6 +468,7 @@ fn parser_for(ty: &Type) -> syn::Result<TokenStream2> {
 
     let parser = match segment.ident.to_string().as_str() {
         "bool" => quote!(::zora::ValueParser::bool()),
+        "char" => quote!(::zora::ValueParser::char()),
         "String" => quote!(::zora::ValueParser::string()),
         "OsString" => quote!(::zora::ValueParser::os_string()),
         "PathBuf" => quote!(::zora::ValueParser::path()),
@@ -475,11 +476,13 @@ fn parser_for(ty: &Type) -> syn::Result<TokenStream2> {
         "u16" => quote!(::zora::ValueParser::u16()),
         "u32" => quote!(::zora::ValueParser::u32()),
         "u64" => quote!(::zora::ValueParser::u64()),
+        "u128" => quote!(::zora::ValueParser::u128()),
         "usize" => quote!(::zora::ValueParser::usize()),
         "i8" => quote!(::zora::ValueParser::i8()),
         "i16" => quote!(::zora::ValueParser::i16()),
         "i32" => quote!(::zora::ValueParser::i32()),
         "i64" => quote!(::zora::ValueParser::i64()),
+        "i128" => quote!(::zora::ValueParser::i128()),
         "isize" => quote!(::zora::ValueParser::isize()),
         "f32" => quote!(::zora::ValueParser::f32()),
         "f64" => quote!(::zora::ValueParser::f64()),
@@ -487,7 +490,7 @@ fn parser_for(ty: &Type) -> syn::Result<TokenStream2> {
             return Err(syn::Error::new_spanned(
                 ty,
                 format!(
-                    "unsupported zora field type `{other}`; expected bool, String, OsString, PathBuf, or a numeric type"
+                    "unsupported zora field type `{other}`; expected bool, char, String, OsString, PathBuf, or a numeric type"
                 ),
             ));
         }

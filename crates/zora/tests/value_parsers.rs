@@ -66,6 +66,55 @@ fn parses_signed_and_float_values() {
 }
 
 #[test]
+fn parses_char_values() {
+    let command = runnable("app").flag(Flag::new("separator", ValueParser::char()));
+
+    let invocation = expect_run(command.try_parse_from(["app", "--separator", ","]).unwrap());
+    assert_eq!(
+        invocation.matches().get_one::<char>("separator").copied(),
+        Some(',')
+    );
+
+    for invalid in ["ab", ""] {
+        let error = command
+            .try_parse_from(["app", "--separator", invalid])
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("single character"),
+            "{invalid}: {error}"
+        );
+    }
+}
+
+#[test]
+fn parses_128_bit_integers() {
+    let command = runnable("app")
+        .flag(Flag::new("big", ValueParser::u128()))
+        .flag(Flag::new("signed", ValueParser::i128()));
+
+    let invocation = expect_run(
+        command
+            .try_parse_from([
+                "app",
+                "--big",
+                "340282366920938463463374607431768211455",
+                "--signed",
+                "-170141183460469231731687303715884105728",
+            ])
+            .unwrap(),
+    );
+
+    assert_eq!(
+        invocation.matches().get_one::<u128>("big").copied(),
+        Some(u128::MAX)
+    );
+    assert_eq!(
+        invocation.matches().get_one::<i128>("signed").copied(),
+        Some(i128::MIN)
+    );
+}
+
+#[test]
 fn parses_custom_from_str_values() {
     #[derive(Debug, PartialEq)]
     enum Mode {

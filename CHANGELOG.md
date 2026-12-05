@@ -88,9 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section and in generated Markdown/man argument tables.
 - `HelpSection::Arguments` for controlling the arguments help section.
 - `zora-derive`: doc comments on positional fields become argument help.
-- Typed `ValueParser` support: booleans, strings, OS strings, paths, integers,
-  floats, counts, multi-values, delimiters, possible values, and custom
-  `FromStr` parsers.
+- Typed `ValueParser` support: booleans, characters, strings, OS strings,
+  paths, 8/16/32/64/128-bit and pointer-sized integers, floats, counts,
+  multi-values, delimiters, possible values, and custom `FromStr` parsers.
+- `zora-derive` maps `char`, `u128`, and `i128` fields to the matching parsers.
 - `get_one`, `get_many`, `try_get_one`, `try_get_many`, `get_flag`,
   `get_positional`, `get_count`, `args_len_at_dash`, and `value_source`.
 - Lifecycle hooks: `persistent_pre_run`, `pre_run`, `post_run`,
