@@ -73,6 +73,7 @@ cargo install zora-cli
 zora new my-app
 zora new my-app --builder
 zora new my-app --git
+zora new my-app --path ./services
 ```
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。

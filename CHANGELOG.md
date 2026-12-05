@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates, and optional git initialization.
 - `zora-cli`: binary-level integration coverage for help, version, scaffolding,
   and error exits.
+- `zora-cli`: `zora new --path <DIR>` creates the project inside a chosen
+  parent directory.
 - Rustdoc examples for the crate overview, `Command`, `Flag`, `Positional`, and
   `Matches`.
 - Core introspection accessors for command, flag, and positional metadata.

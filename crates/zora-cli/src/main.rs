@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use zora::{Command, Flag, Positional, ValueParser};
 
@@ -15,6 +15,11 @@ fn main() -> zora::ExitCode {
                         .help("Generate a builder-style example"),
                 )
                 .flag(Flag::new("git", ValueParser::bool()).help("Initialize a git repository"))
+                .flag(
+                    Flag::new("path", ValueParser::path())
+                        .value_name("DIR")
+                        .help("Create the project inside this directory"),
+                )
                 .action(|ctx| {
                     let Some(name) = ctx.matches.get_positional("name") else {
                         return Err(zora::RuntimeError::new("missing project name").into());
@@ -25,11 +30,13 @@ fn main() -> zora::ExitCode {
                         git: ctx.matches.get_flag("git"),
                     };
 
-                    match zora_cli::create_project(
-                        &name.to_string_lossy(),
-                        Path::new("."),
-                        &options,
-                    ) {
+                    let parent = ctx
+                        .matches
+                        .get_one::<PathBuf>("path")
+                        .map(PathBuf::as_path)
+                        .unwrap_or_else(|| Path::new("."));
+
+                    match zora_cli::create_project(&name.to_string_lossy(), parent, &options) {
                         Ok(path) => {
                             println!("Created project at {}", path.display());
                             Ok(())

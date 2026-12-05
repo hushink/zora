@@ -123,3 +123,30 @@ fn invalid_project_name_is_a_runtime_error() {
         stderr(&output)
     );
 }
+
+#[test]
+fn scaffolds_project_under_path() {
+    let current = tempdir().unwrap();
+    let parent = tempdir().unwrap();
+    let target = parent.path().join("nested");
+
+    let output = zora()
+        .current_dir(current.path())
+        .args(["new", "demo", "--path"])
+        .arg(&target)
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(target.join("demo/src/main.rs").exists());
+    assert!(!current.path().join("demo").exists());
+}
+
+#[test]
+fn help_lists_path_flag() {
+    let output = zora().args(["help", "new"]).output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = stdout(&output);
+    assert!(stdout.contains("--path"), "{stdout}");
+}

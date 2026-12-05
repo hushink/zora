@@ -80,6 +80,7 @@ cargo install zora-cli
 zora new my-app
 zora new my-app --builder
 zora new my-app --git
+zora new my-app --path ./services
 ```
 
 The default template uses `zora-derive`; `--builder` generates a builder-style
