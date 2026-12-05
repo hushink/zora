@@ -45,6 +45,7 @@ struct CommandAttrs {
     before_help: Option<String>,
     after_help: Option<String>,
     version: Option<String>,
+    version_template: Option<String>,
     bin_name: Option<String>,
     default_subcommand: Option<String>,
     aliases: Vec<String>,
@@ -66,6 +67,7 @@ struct CommandAttrs {
 #[derive(Default)]
 struct FieldAttrs {
     name: Option<String>,
+    aliases: Vec<String>,
     value_name: Option<String>,
     short: Option<char>,
     help: Option<String>,
@@ -267,6 +269,10 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
         let lit = LitStr::new(version, Span::call_site());
         expr = quote!(#expr.version(#lit));
     }
+    if let Some(template) = &attrs.version_template {
+        let lit = LitStr::new(template, Span::call_site());
+        expr = quote!(#expr.version_template(#lit));
+    }
     if let Some(bin_name) = &attrs.bin_name {
         let lit = LitStr::new(bin_name, Span::call_site());
         expr = quote!(#expr.bin_name(#lit));
@@ -353,6 +359,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
             || attrs.help_group.is_some()
+            || !attrs.aliases.is_empty()
             || !attrs.annotations.is_empty()
             || !attrs.possible_values.is_empty()
         {
@@ -388,6 +395,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
             || attrs.help_group.is_some()
+            || !attrs.aliases.is_empty()
             || !attrs.annotations.is_empty()
             || !attrs.possible_values.is_empty()
         {
@@ -420,11 +428,12 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
             || attrs.help_group.is_some()
+            || !attrs.aliases.is_empty()
             || !attrs.annotations.is_empty()
         {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, default, default_missing, hidden, env, value_delimiter, deprecated, value_name, value_parser, help_group, and annotation are not supported on positional arguments",
+                "short, global, default, default_missing, hidden, env, value_delimiter, deprecated, value_name, value_parser, help_group, alias, and annotation are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -462,6 +471,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
 
     if let Some(short) = attrs.short {
         expr = quote!(#expr.short(#short));
+    }
+    for alias in &attrs.aliases {
+        let lit = LitStr::new(alias, Span::call_site());
+        expr = quote!(#expr.alias(#lit));
     }
     if let Some(value_name) = &attrs.value_name {
         let lit = LitStr::new(value_name, Span::call_site());
@@ -642,6 +655,8 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.after_help = Some(string_value(&meta)?);
             } else if meta.path.is_ident("version") {
                 parsed.version = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("version_template") {
+                parsed.version_template = Some(string_value(&meta)?);
             } else if meta.path.is_ident("bin_name") {
                 parsed.bin_name = Some(string_value(&meta)?);
             } else if meta.path.is_ident("default_subcommand") {
@@ -706,6 +721,8 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("name") {
                 parsed.name = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("alias") {
+                parsed.aliases.push(string_value(&meta)?);
             } else if meta.path.is_ident("short") {
                 let value: LitChar = meta.value()?.parse()?;
                 parsed.short = Some(value.value());

@@ -71,6 +71,16 @@ fn lists_visible_commands_with_links() {
 }
 
 #[test]
+fn renders_flag_aliases() {
+    let command =
+        Command::new("app").flag(Flag::new("color", ValueParser::string()).alias("colour"));
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("[aliases: colour]"), "{text}");
+}
+
+#[test]
 fn renders_arguments_table() {
     let text = render_markdown(&demo());
 

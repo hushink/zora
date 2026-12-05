@@ -181,6 +181,31 @@ fn scaffolds_project_with_metadata_flags() {
 }
 
 #[test]
+fn dry_run_lists_files_without_creating_the_project() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "planned-app", "--dry-run"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = stdout(&output);
+    assert!(stdout.contains("Would create project at"), "{stdout}");
+    assert!(stdout.contains("Cargo.toml"), "{stdout}");
+    assert!(stdout.contains("src/main.rs"), "{stdout}");
+    assert!(!directory.path().join("planned-app").exists());
+}
+
+#[test]
+fn help_lists_dry_run_flag() {
+    let output = zora().args(["help", "new"]).output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("--dry-run"), "{}", stdout(&output));
+}
+
+#[test]
 fn help_lists_metadata_flags() {
     let output = zora().args(["help", "new"]).output().unwrap();
 

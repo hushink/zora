@@ -550,14 +550,19 @@ fn unknown_command(text: &str, current: &Command) -> Error {
 
 fn unknown_flag(name: &str, current: &Command, inherited: &[&Flag]) -> Error {
     let mut message = format!("unknown flag '--{name}'");
-    let candidates: Vec<(String, String)> = current
+    let mut candidates: Vec<(String, String)> = Vec::new();
+    for flag in current
         .flags
         .iter()
         .chain(current.persistent_flags.iter())
         .chain(inherited.iter().copied())
         .filter(|flag| flag.deprecated.is_none())
-        .map(|flag| (flag.name.clone(), format!("--{}", flag.name)))
-        .collect();
+    {
+        candidates.push((flag.name.clone(), format!("--{}", flag.name)));
+        for alias in &flag.aliases {
+            candidates.push((alias.clone(), format!("--{alias}")));
+        }
+    }
     if let Some(suggestion) = crate::suggest::best(
         name,
         &candidates,
@@ -575,7 +580,7 @@ fn find_flag<'a>(current: &'a Command, inherited: &[&'a Flag], name: &str) -> Op
         .iter()
         .chain(current.persistent_flags.iter())
         .chain(inherited.iter().copied())
-        .find(|flag| flag.name.as_str() == name)
+        .find(|flag| flag.name.as_str() == name || flag.aliases.iter().any(|alias| alias == name))
 }
 
 fn find_shorthand<'a>(

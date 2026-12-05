@@ -478,10 +478,9 @@ impl Command {
                     Some((name, value)) => (name, Some(value)),
                     None => (long, None),
                 };
-                if let Some(flag) = all_flags(current, &inherited)
-                    .into_iter()
-                    .find(|flag| flag.name == name)
-                {
+                if let Some(flag) = all_flags(current, &inherited).into_iter().find(|flag| {
+                    flag.name == name || flag.aliases.iter().any(|alias| alias == name)
+                }) {
                     present.insert(flag.name.clone());
                     if flag.parser.takes_value {
                         match inline {
@@ -624,7 +623,7 @@ impl Command {
                 .and_then(|rest| rest.split_once('='))
             && let Some(flag) = all_flags(current, &inherited)
                 .into_iter()
-                .find(|flag| flag.name == name)
+                .find(|flag| flag.name == name || flag.aliases.iter().any(|alias| alias == name))
             && flag.parser.takes_value
         {
             return complete_value(flag, value_partial);
@@ -640,17 +639,23 @@ impl Command {
         }
 
         if !after_terminator && !current.disable_flag_parsing && partial.starts_with("--") {
-            let candidates = all_flags(current, &inherited)
-                .into_iter()
-                .filter(|flag| flag.deprecated.is_none() && !flag.hidden)
-                .map(|flag| {
-                    Candidate::with_description(
-                        format!("--{}", flag.name),
-                        flag.help.clone().unwrap_or_default(),
-                    )
-                })
-                .filter(|candidate| candidate.value.starts_with(&partial))
-                .collect();
+            let mut candidates = Vec::new();
+            for flag in all_flags(current, &inherited) {
+                if flag.deprecated.is_some() || flag.hidden {
+                    continue;
+                }
+                let description = flag.help.clone().unwrap_or_default();
+                let canonical = format!("--{}", flag.name);
+                if canonical.starts_with(&partial) {
+                    candidates.push(Candidate::with_description(canonical, description.clone()));
+                }
+                for alias in &flag.aliases {
+                    let value = format!("--{alias}");
+                    if value.starts_with(&partial) {
+                        candidates.push(Candidate::with_description(value, description.clone()));
+                    }
+                }
+            }
             return CompletionResult::new(candidates, Directive::Default);
         }
 

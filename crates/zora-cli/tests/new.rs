@@ -1,8 +1,11 @@
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 use tempfile::tempdir;
-use zora_cli::{NewOptions, ProjectMetadata, create_project, create_project_with_metadata};
+use zora_cli::{
+    NewOptions, ProjectMetadata, create_project, create_project_with_metadata, plan_project,
+};
 
 #[test]
 fn scaffolds_derive_project() {
@@ -132,6 +135,73 @@ fn scaffolds_against_current_zora_release_line() {
     assert!(
         cargo.contains(&format!("zora-derive = \"{release_line}\"")),
         "{cargo}"
+    );
+}
+
+#[test]
+fn plans_project_without_writing() {
+    let parent = tempdir().unwrap();
+    let plan = plan_project(
+        "planned-app",
+        parent.path(),
+        &NewOptions::default(),
+        &ProjectMetadata::default(),
+    )
+    .unwrap();
+
+    assert_eq!(plan.directory(), parent.path().join("planned-app"));
+    assert!(!plan.directory().exists());
+    assert_eq!(
+        plan.files()
+            .iter()
+            .map(|file| file.path())
+            .collect::<Vec<_>>(),
+        [
+            Path::new("Cargo.toml"),
+            Path::new("src/main.rs"),
+            Path::new("README.md"),
+            Path::new(".gitignore"),
+        ]
+    );
+    let cargo = plan
+        .files()
+        .iter()
+        .find(|file| file.path() == Path::new("Cargo.toml"))
+        .expect("Cargo.toml");
+    assert!(cargo.contents().contains("name = \"planned-app\""));
+}
+
+#[test]
+fn plan_rejects_existing_directory() {
+    let parent = tempdir().unwrap();
+    fs::create_dir(parent.path().join("demo")).unwrap();
+
+    let error = plan_project(
+        "demo",
+        parent.path(),
+        &NewOptions::default(),
+        &ProjectMetadata::default(),
+    )
+    .unwrap_err();
+
+    assert!(error.to_string().contains("already exists"), "{error}");
+}
+
+#[test]
+fn plan_rejects_invalid_project_names() {
+    let parent = tempdir().unwrap();
+
+    let error = plan_project(
+        "../evil",
+        parent.path(),
+        &NewOptions::default(),
+        &ProjectMetadata::default(),
+    )
+    .unwrap_err();
+
+    assert!(
+        error.to_string().contains("invalid project name"),
+        "{error}"
     );
 }
 

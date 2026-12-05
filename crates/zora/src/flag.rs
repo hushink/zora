@@ -5,6 +5,7 @@ use std::ffi::{OsStr, OsString};
 /// A command-line flag.
 pub struct Flag {
     pub(crate) name: String,
+    pub(crate) aliases: Vec<String>,
     pub(crate) value_name: Option<String>,
     pub(crate) short: Option<char>,
     pub(crate) required: bool,
@@ -38,6 +39,7 @@ impl Flag {
     pub fn new(name: impl Into<String>, parser: ValueParser) -> Self {
         Self {
             name: name.into(),
+            aliases: Vec::new(),
             value_name: None,
             short: None,
             required: false,
@@ -103,6 +105,17 @@ impl Flag {
     /// Returns the flag's help group identifier.
     pub fn help_group_id(&self) -> Option<&str> {
         self.help_group.as_deref()
+    }
+
+    /// Adds a long alias accepted in place of the flag name.
+    pub fn alias(mut self, alias: impl Into<String>) -> Self {
+        self.aliases.push(alias.into());
+        self
+    }
+
+    /// Returns the flag's long aliases.
+    pub fn aliases(&self) -> &[String] {
+        &self.aliases
     }
 
     /// Marks the flag as deprecated with an explanatory message.

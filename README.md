@@ -26,8 +26,9 @@ cobra.
   alignment, and terminal-width wrapping that handles CJK text.
 - Shell completion for bash, zsh, fish, and PowerShell, with dynamic callbacks.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands/flags,
-  custom flag value placeholders, environment-variable fallbacks, unknown-flag
-  passthrough, prefix matching, command groups, and command/flag annotations.
+  long flag aliases, custom flag value placeholders, environment-variable
+  fallbacks, unknown-flag passthrough, prefix matching, command groups, and
+  command/flag annotations.
 - Opt-in `async` handlers with no runtime dependency.
 - Companion crates: `zora-derive` for derives, `zora-doc` for Markdown, man
   page, YAML, and reStructuredText generation, and `zora-cli` for project
@@ -111,12 +112,14 @@ zora new my-app --builder
 zora new my-app --git
 zora new my-app --path ./services
 zora new my-app --description "Deploy helper" --author "Ada" --license MIT
+zora new my-app --dry-run
 ```
 
 The default template uses `zora-derive`; `--builder` generates a builder-style
 example instead. `--description`, `--author`, and `--license` are written to
 `Cargo.toml`, and the description also becomes the application's about text.
-Generated projects depend on the current zora release line.
+`--dry-run` prints the file plan without creating anything. Generated projects
+depend on the current zora release line.
 
 ## Shell completion
 
@@ -194,6 +197,9 @@ or positional help unless an explicit attribute overrides them;
 `#[zora(possible_values = "a,b")]` constrains flag or positional values,
 `#[zora(value_delimiter = ',')]` splits delimited values,
 `#[zora(deprecated = "...")]` marks commands or flags deprecated,
+`#[zora(alias = "...")]` adds a command alias on structs/enums or a long flag
+alias on fields, `#[zora(version_template = "...")]` customizes `--version`
+output with `{name}` and `{version}` placeholders,
 `#[zora(ignore_unknown_flags)]` drops unrecognized flags,
 `#[zora(error_prefix = "...")]` prefixes reported errors,
 `#[zora(annotation = "key=value")]` attaches command or flag metadata,
@@ -284,6 +290,8 @@ Build with `--no-default-features` for a dependency-free core.
 ```rust
 Command::new("app")
     .bin_name("my-app")              // display name in usage/version/completion
+    .version("1.0.0")
+    .version_template("{name} v{version}") // custom --version output
     .color_choice(zora::ColorChoice::Never)
     .term_width(100)                 // help layout width
     .sort_commands(false)            // keep declaration order
