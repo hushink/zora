@@ -9,6 +9,7 @@ pub struct Flag {
     pub(crate) required: bool,
     pub(crate) default_value: Option<OsString>,
     pub(crate) default_missing_value: Option<OsString>,
+    pub(crate) env: Option<String>,
     pub(crate) help: Option<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -39,6 +40,7 @@ impl Flag {
             required: false,
             default_value: None,
             default_missing_value: None,
+            env: None,
             help: None,
             hidden: false,
             deprecated: None,
@@ -196,5 +198,17 @@ impl Flag {
     pub fn default_value(mut self, value: impl Into<OsString>) -> Self {
         self.default_value = Some(value.into());
         self
+    }
+
+    /// Sets an environment variable used when the flag is absent from the
+    /// command line.
+    pub fn env(mut self, name: impl Into<String>) -> Self {
+        self.env = Some(name.into());
+        self
+    }
+
+    /// Returns the environment variable used as a fallback.
+    pub fn env_var(&self) -> Option<&str> {
+        self.env.as_deref()
     }
 }

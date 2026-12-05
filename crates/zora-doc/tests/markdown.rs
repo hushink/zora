@@ -1,6 +1,16 @@
 use zora::{Command, Flag, Positional, ValueParser};
 use zora_doc::{render_markdown, render_markdown_with_inherited};
 
+#[test]
+fn renders_env_var_annotations() {
+    let command = Command::new("app")
+        .flag(Flag::new("token", ValueParser::string()).env("ZORA_TEST_TOKEN_HELP"));
+
+    let output = render_markdown(&command);
+
+    assert!(output.contains("[env: ZORA_TEST_TOKEN_HELP]"), "{output}");
+}
+
 fn demo() -> Command {
     Command::new("app")
         .about("Demo application")

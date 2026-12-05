@@ -564,6 +564,9 @@ fn flag_description(flag: &Flag) -> String {
             &format!("[default: {}]", default.to_string_lossy()),
         );
     }
+    if let Some(env) = flag.env_var() {
+        push_detail(&mut description, &format!("[env: {env}]"));
+    }
     if !flag.possible_value_list().is_empty() {
         push_detail(
             &mut description,

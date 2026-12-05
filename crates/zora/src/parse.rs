@@ -349,6 +349,13 @@ impl Command {
                 }
                 continue;
             }
+            if let Some(env) = &flag.env
+                && let Some(raw) = std::env::var_os(env)
+            {
+                insert_flag_value(&mut flag_values, flag, raw, ValueSource::Env)
+                    .map_err(|error| attach_path(error, &path))?;
+                continue;
+            }
             if flag.required {
                 return Err(usage_at(
                     &path,
@@ -456,9 +463,9 @@ fn provided_count(values: &HashMap<String, Vec<ParsedValue>>, group: &[String]) 
         .iter()
         .filter(|name| {
             values.get(*name).is_some_and(|parsed| {
-                parsed
-                    .iter()
-                    .any(|value| value.source == ValueSource::CommandLine)
+                parsed.iter().any(|value| {
+                    matches!(value.source, ValueSource::CommandLine | ValueSource::Env)
+                })
             })
         })
         .count()
