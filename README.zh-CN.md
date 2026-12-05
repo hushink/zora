@@ -67,6 +67,27 @@ fn main() -> zora::ExitCode {
 `run()` 解析进程参数、按需打印 help/version、执行钩子与 action，并返回退出码
 （默认：成功 0、用法错误 2、运行时错误 1）。
 
+## I/O 注入
+
+`Ctx` 让 action 可以拿到当前命令名，并读写可注入的标准流：
+
+```rust
+use std::io::Write;
+
+Command::new("greet")
+    .action(|ctx| {
+        writeln!(ctx.out(), "你好，来自 {}", ctx.command_name()).unwrap();
+        Ok(())
+    })
+    .run();
+```
+
+`run_with_io(args, out, err)` 和
+`run_with_io_and_input(args, input, out, err)` 会把 help、错误和 `Ctx`
+输出统一路由到传入的 reader/writer；writer/reader 由执行过程持有，
+如果需要在执行后检查输出，请使用共享 buffer。对应的异步方法是
+`run_async_with_io` 和 `run_async_with_io_and_input`。
+
 ## 脚手架
 
 `zora-cli` 提供 `zora` 二进制，用内嵌模板创建新项目。

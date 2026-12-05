@@ -74,6 +74,29 @@ fn main() -> zora::ExitCode {
 hooks and the action, and returns an exit code (`0` success, `2` usage error,
 `1` runtime error by default).
 
+## I/O injection
+
+`Ctx` gives actions access to the executing command name and injectable
+standard streams:
+
+```rust
+use std::io::Write;
+
+Command::new("greet")
+    .action(|ctx| {
+        writeln!(ctx.out(), "hello from {}", ctx.command_name()).unwrap();
+        Ok(())
+    })
+    .run();
+```
+
+`run_with_io(args, out, err)` and
+`run_with_io_and_input(args, input, out, err)` route help, errors, and `Ctx`
+output through owned readers/writers. The writers/readers are owned by the
+execution; use a shared buffer if you need to inspect output afterwards. The
+async equivalents are `run_async_with_io` and
+`run_async_with_io_and_input`.
+
 ## Scaffolding
 
 The `zora-cli` crate provides a `zora` binary that creates a new project with

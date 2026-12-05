@@ -1,18 +1,17 @@
+mod common;
+
 use std::fmt;
 use std::io;
 use std::sync::{Arc, Mutex};
 
+use common::SharedBuffer;
 use zora::{Command, ExitCode, Flag, Outcome, Parsed, RuntimeError, ValueParser};
 
 fn run(command: &Command, args: &[&str]) -> (ExitCode, String, String) {
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = command.run_with_io(args.iter().copied(), &mut out, &mut err);
-    (
-        code,
-        String::from_utf8(out).unwrap(),
-        String::from_utf8(err).unwrap(),
-    )
+    let out = SharedBuffer::default();
+    let err = SharedBuffer::default();
+    let code = command.run_with_io(args.iter().copied(), out.clone(), err.clone());
+    (code, out.contents(), err.contents())
 }
 
 #[test]

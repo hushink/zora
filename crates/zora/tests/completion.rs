@@ -1,5 +1,8 @@
+mod common;
+
 use std::ffi::OsString;
 
+use common::SharedBuffer;
 use zora::{
     Candidate, Command, CompletionResult, Directive, Flag, Parsed, Positional, ValueParser,
 };
@@ -258,14 +261,11 @@ fn run_with_io_writes_completion_protocol() {
             .action(|_| Ok(())),
     );
 
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = command.run_with_io(["app", "__complete", "se"], &mut out, &mut err);
+    let out = SharedBuffer::default();
+    let err = SharedBuffer::default();
+    let code = command.run_with_io(["app", "__complete", "se"], out.clone(), err.clone());
 
     assert_eq!(code, zora::ExitCode::SUCCESS);
-    assert_eq!(
-        String::from_utf8(out).unwrap(),
-        "serve\tStart the server\n:default\n"
-    );
-    assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+    assert_eq!(out.contents(), "serve\tStart the server\n:default\n");
+    assert!(err.is_empty(), "{}", err.contents());
 }

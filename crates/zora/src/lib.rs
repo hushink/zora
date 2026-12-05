@@ -54,7 +54,7 @@ pub use asynch::{BoxFuture, boxed_future};
 pub use color::ColorChoice;
 pub use command::Command;
 pub use completion::{Candidate, CompletionCtx, CompletionResult, Directive, Shell};
-pub use context::Ctx;
+pub use context::{Ctx, CtxReader, CtxWriter};
 pub use error::{BuildError, Error, RuntimeError, UsageError};
 pub use exit::ExitCode;
 pub use flag::Flag;
