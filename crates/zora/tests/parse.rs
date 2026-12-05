@@ -16,6 +16,79 @@ fn expect_run(parsed: Parsed) -> Invocation {
 }
 
 #[test]
+fn optional_value_flag_uses_missing_value_without_consuming_next_token() {
+    let command = runnable("app")
+        .flag(Flag::new("color", ValueParser::string()).default_missing_value("auto"))
+        .positional(Positional::new("file"));
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "--color", "input.txt"])
+            .unwrap(),
+    );
+
+    assert_eq!(
+        invocation
+            .matches()
+            .get_one::<String>("color")
+            .map(String::as_str),
+        Some("auto")
+    );
+    assert_eq!(
+        invocation
+            .matches()
+            .get_positional("file")
+            .map(|value| value.to_string_lossy().into_owned()),
+        Some("input.txt".to_owned())
+    );
+}
+
+#[test]
+fn optional_value_flag_accepts_inline_and_short_values() {
+    let command = runnable("app")
+        .flag(
+            Flag::new("color", ValueParser::string())
+                .short('c')
+                .default_missing_value("auto"),
+        )
+        .positional(Positional::new("file").optional());
+
+    let invocation = expect_run(command.try_parse_from(["app", "--color=never"]).unwrap());
+    assert_eq!(
+        invocation
+            .matches()
+            .get_one::<String>("color")
+            .map(String::as_str),
+        Some("never")
+    );
+
+    let invocation = expect_run(command.try_parse_from(["app", "-c", "input.txt"]).unwrap());
+    assert_eq!(
+        invocation
+            .matches()
+            .get_one::<String>("color")
+            .map(String::as_str),
+        Some("auto")
+    );
+    assert_eq!(
+        invocation
+            .matches()
+            .get_positional("file")
+            .map(|value| value.to_string_lossy().into_owned()),
+        Some("input.txt".to_owned())
+    );
+
+    let invocation = expect_run(command.try_parse_from(["app", "-cnever"]).unwrap());
+    assert_eq!(
+        invocation
+            .matches()
+            .get_one::<String>("color")
+            .map(String::as_str),
+        Some("never")
+    );
+}
+
+#[test]
 fn dispatches_default_subcommand_when_no_arguments() {
     let command = Command::new("app")
         .default_subcommand("serve")

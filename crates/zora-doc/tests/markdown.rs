@@ -82,6 +82,21 @@ fn escapes_pipes_and_newlines_in_tables() {
 }
 
 #[test]
+fn renders_optional_flag_values() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("color", ValueParser::string())
+                .default_missing_value("auto")
+                .help("Color mode"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render_markdown(&command);
+
+    assert!(text.contains("`--color[=<color>]`"), "{text}");
+}
+
+#[test]
 fn renders_custom_flag_value_names() {
     let command = Command::new("app")
         .flag(

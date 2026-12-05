@@ -10,7 +10,8 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 ## 特性
 
 - GNU/POSIX 解析：`--flag value`、`--flag=value`、`-fvalue`、`-f=value`、
-  短 flag 组合、`--` 终止符、flag 与位置参数交错。
+  短 flag 组合、`--` 终止符、flag 与位置参数交错，以及 `--color[=WHEN]`
+  形式的可选值 flag。
 - persistent flag 向子命令继承、声明式位置参数、类型化取值
   （`get_one` / `get_many` / `try_get_*`）。
 - 生命周期钩子：persistent pre-run（根 → 叶）、pre-run、action、post-run、

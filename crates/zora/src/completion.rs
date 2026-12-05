@@ -434,7 +434,13 @@ impl Command {
                                 .entry(flag.name.clone())
                                 .or_default()
                                 .push(OsString::from(value)),
-                            None => pending_flag = Some(flag),
+                            None => match &flag.default_missing_value {
+                                Some(value) => values
+                                    .entry(flag.name.clone())
+                                    .or_default()
+                                    .push(value.clone()),
+                                None => pending_flag = Some(flag),
+                            },
                         }
                     }
                 }
@@ -454,7 +460,13 @@ impl Command {
                     if flag.parser.takes_value {
                         let rest = &body[index + short.len_utf8()..];
                         if rest.is_empty() {
-                            pending_flag = Some(flag);
+                            match &flag.default_missing_value {
+                                Some(value) => values
+                                    .entry(flag.name.clone())
+                                    .or_default()
+                                    .push(value.clone()),
+                                None => pending_flag = Some(flag),
+                            }
                         } else {
                             let value = rest.strip_prefix('=').unwrap_or(rest);
                             values

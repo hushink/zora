@@ -8,6 +8,7 @@ pub struct Flag {
     pub(crate) short: Option<char>,
     pub(crate) required: bool,
     pub(crate) default_value: Option<OsString>,
+    pub(crate) default_missing_value: Option<OsString>,
     pub(crate) help: Option<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -37,6 +38,7 @@ impl Flag {
             short: None,
             required: false,
             default_value: None,
+            default_missing_value: None,
             help: None,
             hidden: false,
             deprecated: None,
@@ -136,6 +138,21 @@ impl Flag {
     /// Returns the raw default value.
     pub fn default_value_raw(&self) -> Option<&OsStr> {
         self.default_value.as_deref()
+    }
+
+    /// Sets the value used when the flag is provided without an explicit
+    /// value.
+    ///
+    /// A separate following token is not consumed; use `--flag=value`.
+    pub fn default_missing_value(mut self, value: impl Into<OsString>) -> Self {
+        self.default_missing_value = Some(value.into());
+        self
+    }
+
+    /// Returns the value used when the flag is provided without an explicit
+    /// value.
+    pub fn default_missing_value_raw(&self) -> Option<&OsStr> {
+        self.default_missing_value.as_deref()
     }
 
     /// Returns the allowed values.

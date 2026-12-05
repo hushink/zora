@@ -54,6 +54,21 @@ fn hidden_flags_are_not_rendered() {
 }
 
 #[test]
+fn renders_optional_flag_values() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("color", ValueParser::string())
+                .default_missing_value("auto")
+                .help("Color mode"),
+        )
+        .action(|_| Ok(()));
+
+    let text = render(&command);
+
+    assert!(text.contains("--color[=<color>]"), "{text}");
+}
+
+#[test]
 fn renders_argument_descriptions_when_provided() {
     let command = Command::new("app")
         .positional(Positional::new("file").help("Input file"))

@@ -528,7 +528,11 @@ fn flag_label(flag: &Flag) -> String {
     };
     if flag.takes_value() {
         let value_name = flag.value_name_text().unwrap_or(flag.name());
-        label.push_str(&format!(" <{value_name}>"));
+        if flag.default_missing_value_raw().is_some() {
+            label.push_str(&format!("[=<{value_name}>]"));
+        } else {
+            label.push_str(&format!(" <{value_name}>"));
+        }
     }
     label
 }

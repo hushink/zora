@@ -89,6 +89,16 @@ fn exposes_flag_value_names() {
 }
 
 #[test]
+fn exposes_default_missing_flag_values() {
+    let flag = Flag::new("color", ValueParser::string()).default_missing_value("auto");
+    assert_eq!(
+        flag.default_missing_value_raw()
+            .map(|value| value.to_string_lossy().into_owned()),
+        Some("auto".to_owned())
+    );
+}
+
+#[test]
 fn exposes_hidden_flag_metadata() {
     let hidden = Flag::new("secret", ValueParser::bool()).hidden();
     assert!(hidden.is_hidden());

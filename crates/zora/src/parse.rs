@@ -108,10 +108,13 @@ impl Command {
                 let raw = if flag.parser.takes_value {
                     match inline_value {
                         Some(value) => value,
-                        None => argv
-                            .next()
-                            .ok_or_else(|| missing_value(flag))
-                            .map_err(|error| attach_path(error, &path))?,
+                        None => match &flag.default_missing_value {
+                            Some(value) => value.clone(),
+                            None => argv
+                                .next()
+                                .ok_or_else(|| missing_value(flag))
+                                .map_err(|error| attach_path(error, &path))?,
+                        },
                     }
                 } else {
                     inline_value.unwrap_or_else(|| OsString::from("true"))
@@ -543,6 +546,8 @@ where
                 OsString::from(value)
             } else if !rest.is_empty() {
                 OsString::from(rest)
+            } else if let Some(value) = &flag.default_missing_value {
+                value.clone()
             } else {
                 argv.next().ok_or_else(|| missing_value(flag))?
             };

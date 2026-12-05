@@ -128,6 +128,26 @@ fn completes_help_targets() {
 }
 
 #[test]
+fn completes_explicit_values_for_optional_flags() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("color", ValueParser::string())
+                .short('c')
+                .default_missing_value("auto")
+                .possible_values(["auto", "never"]),
+        )
+        .action(|_| Ok(()));
+
+    assert_eq!(
+        values(&complete(&command, &["--color="])),
+        ["auto", "never"]
+    );
+    assert_eq!(values(&complete(&command, &["--color=n"])), ["never"]);
+    assert_eq!(values(&complete(&command, &["-c=n"])), ["never"]);
+    assert!(values(&complete(&command, &["--color", ""])).is_empty());
+}
+
+#[test]
 fn completes_short_flag_inline_values() {
     let command = Command::new("app")
         .flag(

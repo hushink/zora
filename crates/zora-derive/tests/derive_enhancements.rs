@@ -208,6 +208,30 @@ fn reads_default_subcommands() {
 
 #[derive(ZoraParser)]
 #[allow(dead_code)]
+#[zora(name = "app")]
+struct OptionalValue {
+    #[zora(default_missing = "auto")]
+    color: String,
+}
+
+#[test]
+fn reads_default_missing_values() {
+    let command = OptionalValue::command();
+    let color = command
+        .flags()
+        .find(|flag| flag.name() == "color")
+        .expect("color flag");
+
+    assert_eq!(
+        color
+            .default_missing_value_raw()
+            .map(|value| value.to_string_lossy().into_owned()),
+        Some("auto".to_owned())
+    );
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
 struct ValueName {
     #[zora(value_name = "FILE")]
     config: String,

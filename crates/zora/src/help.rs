@@ -202,6 +202,10 @@ impl Command {
             writeln!(writer, "{about}")?;
             writeln!(writer)?;
         }
+        if let Some(before) = &self.before_help {
+            writeln!(writer, "{before}")?;
+            writeln!(writer)?;
+        }
 
         let color = self.use_color();
         let term_width = self.resolved_width();
@@ -268,6 +272,13 @@ impl Command {
             }
             writer.write_all(&buffer)?;
             first = false;
+        }
+
+        if let Some(after) = &self.after_help {
+            if !first {
+                writeln!(writer)?;
+            }
+            writeln!(writer, "{after}")?;
         }
 
         if !self.subcommands.is_empty() {
@@ -649,7 +660,11 @@ fn write_flag_rows(
             };
             if flag.parser.takes_value {
                 let value_name = flag.value_name.as_deref().unwrap_or(flag.name.as_str());
-                left.push_str(&format!(" <{value_name}>"));
+                if flag.default_missing_value.is_some() {
+                    left.push_str(&format!("[=<{value_name}>]"));
+                } else {
+                    left.push_str(&format!(" <{value_name}>"));
+                }
             }
             let mut description = flag.help.clone().unwrap_or_default();
             if flag.required {

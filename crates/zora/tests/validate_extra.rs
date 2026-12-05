@@ -154,6 +154,48 @@ fn accepts_constraints_referencing_inherited_persistent_flags() {
 }
 
 #[test]
+fn rejects_invalid_default_missing_values() {
+    let err = Command::new("app")
+        .flag(Flag::new("port", ValueParser::u32()).default_missing_value("not-a-number"))
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string()
+            .contains("invalid default missing value for '--port'"),
+        "{err}"
+    );
+
+    let err = Command::new("app")
+        .flag(
+            Flag::new("format", ValueParser::string())
+                .possible_values(["json"])
+                .default_missing_value("xml"),
+        )
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string()
+            .contains("default missing value for '--format' is not one of the possible values"),
+        "{err}"
+    );
+}
+
+#[test]
+fn rejects_default_missing_values_on_valueless_flags() {
+    let err = Command::new("app")
+        .flag(bool_flag("verbose").default_missing_value("true"))
+        .action(|_| Ok(()))
+        .validate()
+        .unwrap_err();
+
+    assert!(err.to_string().contains("does not take a value"), "{err}");
+}
+
+#[test]
 fn rejects_default_value_outside_possible_values() {
     let err = Command::new("app")
         .flag(

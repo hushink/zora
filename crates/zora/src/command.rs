@@ -930,6 +930,37 @@ impl Command {
                     ),
                 ));
             }
+            if let Some(missing) = &flag.default_missing_value {
+                if !flag.parser.takes_value {
+                    return Err(BuildError::new(
+                        path,
+                        format!(
+                            "flag '--{}' cannot have a default missing value because it does not take a value",
+                            flag.name
+                        ),
+                    ));
+                }
+                if (flag.parser.parse)(missing).is_err() {
+                    return Err(BuildError::new(
+                        path,
+                        format!("invalid default missing value for '--{}'", flag.name),
+                    ));
+                }
+                if !flag.possible_values.is_empty()
+                    && !flag
+                        .possible_values
+                        .iter()
+                        .any(|allowed| allowed.as_str() == &*missing.to_string_lossy())
+                {
+                    return Err(BuildError::new(
+                        path,
+                        format!(
+                            "default missing value for '--{}' is not one of the possible values",
+                            flag.name
+                        ),
+                    ));
+                }
+            }
             for inherited_flag in inherited {
                 if flag.name == inherited_flag.name {
                     return Err(BuildError::new(

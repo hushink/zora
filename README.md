@@ -12,7 +12,8 @@ cobra.
 ## Highlights
 
 - GNU/POSIX parsing: `--flag value`, `--flag=value`, `-fvalue`, `-f=value`,
-  short-flag clusters, `--` terminator, interspersed positionals.
+  short-flag clusters, `--` terminator, interspersed positionals, and
+  optional-value flags such as `--color[=WHEN]`.
 - Persistent flags inherited by subcommands, declarative positionals, typed
   values (`ValueParser`) with `get_one` / `get_many` / `try_get_*`.
 - Lifecycle hooks: persistent pre-run (root → leaf), pre-run, action,
