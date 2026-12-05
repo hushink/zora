@@ -126,9 +126,10 @@ example instead. `--description`, `--author`, and `--license` are written to
 `--dry-run` prints the file plan without creating anything. Generated projects
 depend on the current zora release line.
 
-Run `zora add <name>` inside a generated project to append a root-level
-subcommand. The command is inserted at the `// zora:add-commands` marker in
-`src/main.rs`; nested paths such as `parent:child` are not supported yet.
+Run `zora add <name>` inside a generated project to append a subcommand.
+`zora add parent:child` adds a command under an existing parent (one level of
+nesting). Commands are inserted before `.run()` after the
+`// zora:add-commands` marker in `src/main.rs`.
 
 ## Shell completion
 

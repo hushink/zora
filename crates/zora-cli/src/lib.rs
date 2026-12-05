@@ -50,8 +50,36 @@ pub fn add_command(name: &str, directory: &Path, options: &AddOptions) -> std::i
             "nested command paths are not supported",
         ));
     }
-    validate_command_name(name)?;
+    add_command_path(&[name.to_owned()], directory, options)
+}
 
+/// Adds a command at a path such as `["deploy", "status"]`.
+///
+/// Paths may contain at most one parent; deeper paths are rejected.
+/// Returns the path to the updated `src/main.rs`.
+pub fn add_command_path(
+    path: &[String],
+    directory: &Path,
+    options: &AddOptions,
+) -> std::io::Result<PathBuf> {
+    if path.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "command path cannot be empty",
+        ));
+    }
+    for name in path {
+        validate_command_name(name)?;
+    }
+    if path.len() > 2 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "command paths deeper than one parent are not supported",
+        ));
+    }
+
+    let leaf = path.last().expect("path is not empty");
+    let parent = path.len().checked_sub(2).map(|index| &path[index]);
     let main_path = directory.join("src/main.rs");
     if !main_path.is_file() {
         return Err(io::Error::new(
@@ -64,11 +92,11 @@ pub fn add_command(name: &str, directory: &Path, options: &AddOptions) -> std::i
     }
     let mut source = fs::read_to_string(&main_path)?;
 
-    let escaped_name = rust_string_escape(name);
-    if source.contains(&format!("Command::new(\"{escaped_name}\")")) {
+    let escaped_leaf = rust_string_escape(leaf);
+    if source.contains(&format!("Command::new(\"{escaped_leaf}\")")) {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            format!("project already defines command '{name}'"),
+            format!("project already defines command '{leaf}'"),
         ));
     }
 
@@ -78,21 +106,32 @@ pub fn add_command(name: &str, directory: &Path, options: &AddOptions) -> std::i
             format!("src/main.rs does not contain the {ADD_MARKER} marker"),
         ));
     };
-    let insertion_at = source[marker..]
-        .find('\n')
-        .map_or(source.len(), |offset| marker + offset + 1);
+    let after_marker = marker + ADD_MARKER.len();
+    let run_offset = after_marker
+        + source[after_marker..].find(".run()").ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "src/main.rs does not contain a .run() call after the marker",
+            )
+        })?;
+    let insertion_at = source[..run_offset]
+        .rfind('\n')
+        .map_or(0, |offset| offset + 1);
     let about = options
         .about
         .clone()
-        .unwrap_or_else(|| format!("{name} command"));
+        .unwrap_or_else(|| format!("{leaf} command"));
     let escaped_about = rust_string_escape(&about);
-    let insertion = format!(
-        "        .subcommand(\n            zora::Command::new(\"{escaped_name}\")\n                .about(\"{escaped_about}\")\n                .action(|_ctx| {{\n                    println!(\"{escaped_name}\");\n                    Ok(())\n                }}),\n        )\n"
-    );
-    let insertion = if source[..insertion_at].ends_with('\n') {
-        insertion
-    } else {
-        format!("\n{insertion}")
+    let insertion = match parent {
+        Some(parent) => {
+            let escaped_parent = rust_string_escape(parent);
+            format!(
+                "        .configure_subcommand(\"{escaped_parent}\", |command| {{\n            command.subcommand(\n                zora::Command::new(\"{escaped_leaf}\")\n                    .about(\"{escaped_about}\")\n                    .action(|_ctx| {{\n                        println!(\"{escaped_leaf}\");\n                        Ok(())\n                    }}),\n            )\n        }})\n"
+            )
+        }
+        None => format!(
+            "        .subcommand(\n            zora::Command::new(\"{escaped_leaf}\")\n                .about(\"{escaped_about}\")\n                .action(|_ctx| {{\n                    println!(\"{escaped_leaf}\");\n                    Ok(())\n                }}),\n        )\n"
+        ),
     };
     source.insert_str(insertion_at, &insertion);
     fs::write(&main_path, source)?;
