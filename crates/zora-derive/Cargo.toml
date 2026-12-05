@@ -20,4 +20,4 @@ syn = { version = "2", features = ["full"] }
 
 [dev-dependencies]
 trybuild = "1"
-zora = { path = "../zora", version = "0.2.3", features = ["async"] }
+zora = { path = "../zora", version = "0.2.4", features = ["async"] }
