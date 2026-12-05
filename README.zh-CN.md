@@ -163,6 +163,9 @@ async fn main() -> zora::ExitCode {
 `#[zora(hidden)]` 隐藏 flag，`#[zora(value_name = "FILE")]` 设置 flag 取值占位符，
 `#[zora(env = "VAR")]` 提供环境变量回退，
 `#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
+`#[zora(value_delimiter = ',')]` 按分隔符拆分取值，
+`#[zora(deprecated = "...")]` 标记命令或 flag 为 deprecated，
+`#[zora(flatten)]` 合并另一个 `ZoraParser` 结构体的字段，
 `#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
 `#[zora(action_async = "path")]` 与异步钩子属性（`pre_run_async`、
 `post_run_async`、`persistent_pre_run_async`、`persistent_post_run_async`）

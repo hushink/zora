@@ -179,8 +179,12 @@ positional arguments. Doc comments become command `about`/`long_about` text and 
 or positional help unless an explicit attribute overrides them;
 `#[zora(skip)]` excludes a field, `#[zora(hidden)]` hides a flag,
 `#[zora(value_name = "FILE")]` sets a flag value placeholder,
-`#[zora(env = "VAR")]` supplies an environment fallback, and
-`#[zora(possible_values = "a,b")]` constrains flag or positional values. Actions can be bound directly with `#[zora(action = "path")]`;
+`#[zora(env = "VAR")]` supplies an environment fallback,
+`#[zora(possible_values = "a,b")]` constrains flag or positional values,
+`#[zora(value_delimiter = ',')]` splits delimited values,
+`#[zora(deprecated = "...")]` marks commands or flags deprecated, and
+`#[zora(flatten)]` merges another `ZoraParser` struct's fields into the
+command. Actions can be bound directly with `#[zora(action = "path")]`;
 `#[zora(action_async = "path")]` and the async hook attributes
 (`pre_run_async`, `post_run_async`, `persistent_pre_run_async`,
 `persistent_post_run_async`) bind async handlers when zora's `async` feature is

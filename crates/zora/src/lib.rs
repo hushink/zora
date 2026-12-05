@@ -77,3 +77,13 @@ pub mod prelude {
         Command, Ctx, ExitCode, Flag, Group, Outcome, Parsed, Positional, Result, ValueParser,
     };
 }
+
+/// Items used by derive macros.
+#[doc(hidden)]
+pub mod __private {
+    /// Applies a derived struct's fields to an existing command.
+    pub trait Flatten {
+        /// Applies the struct's fields to `command`.
+        fn flatten_into(command: crate::Command) -> crate::Command;
+    }
+}
