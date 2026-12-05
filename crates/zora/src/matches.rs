@@ -69,6 +69,25 @@ impl Matches {
     ///
     /// Returns `None` when the flag is absent or its value has a different
     /// type than `T`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use zora::{Command, Flag, Parsed, ValueParser};
+    ///
+    /// let command = Command::new("app")
+    ///     .flag(Flag::new("port", ValueParser::u16()))
+    ///     .action(|_| Ok(()));
+    /// let invocation = match command.try_parse_from(["app", "--port", "8080"]).unwrap() {
+    ///     Parsed::Run(invocation) => invocation,
+    ///     other => panic!("expected a runnable invocation, got {other:?}"),
+    /// };
+    ///
+    /// assert_eq!(
+    ///     invocation.matches().get_one::<u16>("port").copied(),
+    ///     Some(8080)
+    /// );
+    /// ```
     pub fn get_one<T: 'static>(&self, name: &str) -> Option<&T> {
         self.flags.get(name)?.last()?.value.downcast_ref::<T>()
     }

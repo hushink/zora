@@ -20,6 +20,16 @@ pub struct Flag {
 
 impl Flag {
     /// Creates a flag with the given long name and value parser.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use zora::{Flag, ValueParser};
+    ///
+    /// let verbose = Flag::new("verbose", ValueParser::bool()).short('v');
+    /// assert_eq!(verbose.name(), "verbose");
+    /// assert_eq!(verbose.short_char(), Some('v'));
+    /// ```
     pub fn new(name: impl Into<String>, parser: ValueParser) -> Self {
         Self {
             name: name.into(),

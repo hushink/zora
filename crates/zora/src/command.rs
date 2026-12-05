@@ -136,6 +136,15 @@ impl Command {
     }
 
     /// Creates a new command with the given name.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use zora::Command;
+    ///
+    /// let command = Command::new("app").about("Demo application");
+    /// assert_eq!(command.name(), "app");
+    /// ```
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),

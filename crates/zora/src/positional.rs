@@ -12,6 +12,16 @@ pub struct Positional {
 
 impl Positional {
     /// Creates a required positional argument taking exactly one value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use zora::Positional;
+    ///
+    /// let file = Positional::new("file").optional();
+    /// assert_eq!(file.name(), "file");
+    /// assert!(!file.is_required());
+    /// ```
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),

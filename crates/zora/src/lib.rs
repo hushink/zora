@@ -1,6 +1,28 @@
 //! zora is a modern, cobra-inspired command-line framework for Rust.
 //!
-//! This crate is under active development.
+//! Build a command tree, attach flags and positionals, and let zora handle
+//! parsing, help, errors, completion, and lifecycle hooks.
+//!
+//! # Examples
+//!
+//! ```
+//! use zora::{Command, Flag, Parsed, ValueParser};
+//!
+//! let command = Command::new("greet")
+//!     .about("Greet someone")
+//!     .flag(Flag::new("shout", ValueParser::bool()).short('s'))
+//!     .action(|ctx| {
+//!         assert!(ctx.matches.get_flag("shout"));
+//!         Ok(())
+//!     });
+//!
+//! match command.try_parse_from(["greet", "--shout"]).unwrap() {
+//!     Parsed::Run(invocation) => {
+//!         let _ = command.execute(invocation).unwrap();
+//!     }
+//!     other => panic!("expected a runnable invocation, got {other:?}"),
+//! }
+//! ```
 
 #![deny(missing_docs)]
 #![deny(unsafe_code)]

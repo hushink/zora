@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates, and optional git initialization.
 - `zora-cli`: binary-level integration coverage for help, version, scaffolding,
   and error exits.
+- Rustdoc examples for the crate overview, `Command`, `Flag`, `Positional`, and
+  `Matches`.
 - Core introspection accessors for command, flag, and positional metadata.
 - `Command::usage_for_path` returns the full usage line for a command path.
 - `zora-doc`: generated subcommand pages show full invocation paths in usage
