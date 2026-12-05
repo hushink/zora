@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.9](https://github.com/hushink/zora/compare/zora-v0.2.8...zora-v0.2.9) - 2026-12-05
+
+### Added
+
+- *(zora-cli)* add zora add command
+
 ## [0.2.8](https://github.com/hushink/zora/compare/zora-v0.2.7...zora-v0.2.8) - 2026-12-05
 
 ### Added
