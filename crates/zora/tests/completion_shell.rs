@@ -5,12 +5,14 @@ use tempfile::tempdir;
 use zora::{Command, Shell};
 
 fn usable_bash() -> Option<PathBuf> {
-    let mut candidates = vec![PathBuf::from("bash")];
     #[cfg(windows)]
-    {
-        candidates.push(PathBuf::from(r"C:\Program Files\Git\bin\bash.exe"));
-        candidates.push(PathBuf::from(r"C:\Program Files (x86)\Git\bin\bash.exe"));
-    }
+    let candidates = vec![
+        PathBuf::from("bash"),
+        PathBuf::from(r"C:\Program Files\Git\bin\bash.exe"),
+        PathBuf::from(r"C:\Program Files (x86)\Git\bin\bash.exe"),
+    ];
+    #[cfg(not(windows))]
+    let candidates = vec![PathBuf::from("bash")];
     candidates.into_iter().find(|candidate| {
         std::process::Command::new(candidate)
             .arg("--version")
