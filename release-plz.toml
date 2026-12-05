@@ -17,24 +17,29 @@ repo_url = "https://github.com/hushink/zora"
 semver_check = false
 
 # All publishable crates share one version and are released together.
+# Only the main crate is marked as the latest GitHub release.
 [[package]]
 name = "zora"
 changelog_update = true
 # Fold the companion crates' commits into zora's entry.
 changelog_include = ["zora-derive", "zora-doc", "zora-cli"]
+git_release_latest = true
 version_group = "zora"
 
 [[package]]
 name = "zora-derive"
 git_release_body = "See the [zora changelog](https://github.com/hushink/zora/blob/main/CHANGELOG.md)."
+git_release_latest = false
 version_group = "zora"
 
 [[package]]
 name = "zora-doc"
 git_release_body = "See the [zora changelog](https://github.com/hushink/zora/blob/main/CHANGELOG.md)."
+git_release_latest = false
 version_group = "zora"
 
 [[package]]
 name = "zora-cli"
 git_release_body = "See the [zora changelog](https://github.com/hushink/zora/blob/main/CHANGELOG.md)."
+git_release_latest = false
 version_group = "zora"
