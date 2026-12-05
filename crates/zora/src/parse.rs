@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 
+use crate::command::{name_has_prefix, name_matches, subcommand_matches};
 use crate::matches::{ParsedValue, ValueSource};
 use crate::{Command, Error, Flag, Invocation, Matches, UsageError};
 
@@ -178,13 +179,13 @@ impl Command {
                 }
             } else {
                 if positional_tokens.is_empty()
-                    && text == "help"
+                    && name_matches(current.case_insensitive, "help", text)
                     && current.help_command_enabled
                     && !current.subcommands.is_empty()
-                    && !current.subcommands.iter().any(|command| {
-                        command.name == "help"
-                            || command.aliases.iter().any(|alias| alias == "help")
-                    })
+                    && !current
+                        .subcommands
+                        .iter()
+                        .any(|command| subcommand_matches(current, command, "help"))
                 {
                     let mut help_path = path.clone();
                     let mut node: &'a Command = current;
@@ -203,11 +204,11 @@ impl Command {
                 if positional_tokens.is_empty()
                     && path.len() == 1
                     && self.completion_command_enabled
-                    && text == "completion"
-                    && !current.subcommands.iter().any(|command| {
-                        command.name == "completion"
-                            || command.aliases.iter().any(|alias| alias == "completion")
-                    })
+                    && name_matches(self.case_insensitive, "completion", text)
+                    && !current
+                        .subcommands
+                        .iter()
+                        .any(|command| subcommand_matches(current, command, "completion"))
                 {
                     let mut shell = None;
                     let mut no_descriptions = false;
@@ -264,7 +265,7 @@ impl Command {
                         .filter(|command| {
                             !command.hidden
                                 && command.deprecated.is_none()
-                                && command.name.starts_with(text)
+                                && name_has_prefix(current.case_insensitive, &command.name, text)
                         })
                         .collect();
                     match candidates.as_slice() {
@@ -532,7 +533,7 @@ fn find_subcommand<'a>(current: &'a Command, name: &str) -> Option<&'a Command> 
     current
         .subcommands
         .iter()
-        .find(|command| command.name == name || command.aliases.iter().any(|alias| alias == name))
+        .find(|command| subcommand_matches(current, command, name))
 }
 
 fn unknown_command(text: &str, current: &Command) -> Error {

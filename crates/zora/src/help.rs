@@ -2,6 +2,7 @@ use std::io::{self, Write};
 
 #[cfg(feature = "color")]
 use crate::ColorChoice;
+use crate::command::subcommand_matches;
 use crate::{Command, Flag, Group, ValueParser};
 
 /// A section of a command's help output.
@@ -584,18 +585,19 @@ impl Command {
     fn builtin_command_rows(&self) -> Vec<(String, String)> {
         let mut rows = Vec::new();
         if self.help_command_enabled
-            && !self.subcommands.iter().any(|command| {
-                command.name == "help" || command.aliases.iter().any(|alias| alias == "help")
-            })
+            && !self
+                .subcommands
+                .iter()
+                .any(|command| subcommand_matches(self, command, "help"))
         {
             rows.push(("help".to_owned(), "Print this help message".to_owned()));
         }
         if self.completion_command_enabled
             && !self.completion_command_hidden
-            && !self.subcommands.iter().any(|command| {
-                command.name == "completion"
-                    || command.aliases.iter().any(|alias| alias == "completion")
-            })
+            && !self
+                .subcommands
+                .iter()
+                .any(|command| subcommand_matches(self, command, "completion"))
         {
             rows.push((
                 "completion".to_owned(),

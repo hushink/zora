@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 
+use crate::command::{name_has_prefix, name_matches, subcommand_matches};
 use crate::{Command, Flag};
 
 /// A completion candidate.
@@ -535,11 +536,15 @@ impl Command {
             }
 
             if positional_count == 0 && !builtin_completion && !builtin_help {
-                if text == "completion" && completion_builtin_available(current) {
+                if name_matches(current.case_insensitive, "completion", text)
+                    && completion_builtin_available(current)
+                {
                     builtin_completion = true;
                     continue;
                 }
-                if text == "help" && help_builtin_available(current) {
+                if name_matches(current.case_insensitive, "help", text)
+                    && help_builtin_available(current)
+                {
                     builtin_help = true;
                     continue;
                 }
@@ -697,12 +702,14 @@ impl Command {
                             command.about.clone().unwrap_or_default(),
                         )
                     })
-                    .filter(|candidate| candidate.value.starts_with(&partial))
+                    .filter(|candidate| {
+                        name_has_prefix(current.case_insensitive, candidate.value(), &partial)
+                    })
                     .collect();
 
                 if help_builtin_available(current) {
                     let candidate = Candidate::with_description("help", "Print this help message");
-                    if candidate.value().starts_with(&partial) {
+                    if name_has_prefix(current.case_insensitive, candidate.value(), &partial) {
                         candidates.push(candidate);
                     }
                 }
@@ -711,7 +718,7 @@ impl Command {
                         "completion",
                         "Generate shell completion scripts",
                     );
-                    if candidate.value().starts_with(&partial) {
+                    if name_has_prefix(current.case_insensitive, candidate.value(), &partial) {
                         candidates.push(candidate);
                     }
                 }
@@ -759,13 +766,14 @@ fn find_subcommand<'a>(current: &'a Command, name: &str) -> Option<&'a Command> 
     current
         .subcommands
         .iter()
-        .find(|command| command.name == name || command.aliases.iter().any(|alias| alias == name))
+        .find(|command| subcommand_matches(current, command, name))
 }
 
 fn has_command_named(command: &Command, name: &str) -> bool {
-    command.subcommands.iter().any(|subcommand| {
-        subcommand.name == name || subcommand.aliases.iter().any(|alias| alias == name)
-    })
+    command
+        .subcommands
+        .iter()
+        .any(|subcommand| subcommand_matches(command, subcommand, name))
 }
 
 fn help_builtin_available(command: &Command) -> bool {
@@ -834,7 +842,7 @@ fn complete_help_targets(current: &Command, partial: &str) -> CompletionResult {
                 command.about.clone().unwrap_or_default(),
             )
         })
-        .filter(|candidate| candidate.value.starts_with(partial))
+        .filter(|candidate| name_has_prefix(current.case_insensitive, candidate.value(), partial))
         .collect();
     if current.sort_commands {
         candidates.sort_by(|left, right| left.value().cmp(right.value()));
