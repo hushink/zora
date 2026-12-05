@@ -1,5 +1,56 @@
+use std::str::FromStr;
+
 use zora::Parsed;
 use zora_derive::{ZoraParser, ZoraSubcommand};
+
+#[derive(Debug, PartialEq)]
+enum Mode {
+    Fast,
+    Slow,
+}
+
+impl FromStr for Mode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "fast" => Ok(Self::Fast),
+            "slow" => Ok(Self::Slow),
+            other => Err(format!("unknown mode '{other}'")),
+        }
+    }
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+#[zora(name = "app")]
+struct CustomParser {
+    #[zora(value_parser = "zora::ValueParser::from_str::<Mode>()")]
+    mode: Mode,
+    #[zora(value_parser = "zora::ValueParser::from_str::<Mode>()")]
+    fallback: Option<Mode>,
+}
+
+#[test]
+fn reads_custom_value_parsers() {
+    let command = CustomParser::command().action(|_| Ok(()));
+    let invocation = match command
+        .try_parse_from(["app", "--mode", "fast", "--fallback", "slow"])
+        .unwrap()
+    {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+
+    assert_eq!(
+        invocation.matches().get_one::<Mode>("mode"),
+        Some(&Mode::Fast)
+    );
+    assert_eq!(
+        invocation.matches().get_one::<Mode>("fallback"),
+        Some(&Mode::Slow)
+    );
+}
 
 #[derive(ZoraParser)]
 #[allow(dead_code)]
@@ -110,6 +161,49 @@ struct Values {
     format: String,
     #[zora(positional, possible_values = "fast,slow")]
     mode: Option<String>,
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+#[zora(name = "app", before_help = "Before help", after_help = "After help")]
+struct HelpText {}
+
+#[test]
+fn reads_help_text_attributes() {
+    let command = HelpText::command();
+    let mut output = Vec::new();
+    command.render_help_to(&mut output).unwrap();
+    let text = String::from_utf8(output).unwrap();
+
+    assert!(text.contains("Before help"), "{text}");
+    assert!(text.contains("After help"), "{text}");
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
+#[zora(name = "app", default_subcommand = "serve")]
+struct DefaultSubcommand {
+    #[zora(subcommand)]
+    commands: DefaultCommands,
+}
+
+#[derive(ZoraSubcommand)]
+#[allow(dead_code)]
+enum DefaultCommands {
+    Serve,
+}
+
+#[test]
+fn reads_default_subcommands() {
+    let command = DefaultSubcommand::command()
+        .configure_subcommand("serve", |command| command.action(|_| Ok(())));
+
+    let invocation = match command.try_parse_from(["app"]).unwrap() {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+
+    assert_eq!(invocation.path(), ["app", "serve"]);
 }
 
 #[derive(ZoraParser)]

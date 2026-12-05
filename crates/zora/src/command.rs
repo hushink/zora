@@ -18,6 +18,8 @@ pub struct Command {
     pub(crate) about: Option<String>,
     pub(crate) long_about: Option<String>,
     pub(crate) examples: Option<String>,
+    pub(crate) before_help: Option<String>,
+    pub(crate) after_help: Option<String>,
     pub(crate) version: Option<String>,
     pub(crate) bin_name: Option<String>,
     pub(crate) sort_commands: bool,
@@ -39,6 +41,7 @@ pub struct Command {
     pub(crate) deprecated: Option<String>,
     pub(crate) suggest_for: Vec<String>,
     pub(crate) subcommands: Vec<Command>,
+    pub(crate) default_subcommand: Option<String>,
     pub(crate) flags: Vec<Flag>,
     pub(crate) persistent_flags: Vec<Flag>,
     pub(crate) positionals: Vec<Positional>,
@@ -151,6 +154,8 @@ impl Command {
             about: None,
             long_about: None,
             examples: None,
+            before_help: None,
+            after_help: None,
             version: None,
             bin_name: None,
             sort_commands: true,
@@ -180,6 +185,7 @@ impl Command {
             deprecated: None,
             suggest_for: Vec::new(),
             subcommands: Vec::new(),
+            default_subcommand: None,
             flags: Vec::new(),
             persistent_flags: Vec::new(),
             positionals: Vec::new(),
@@ -224,6 +230,18 @@ impl Command {
     /// Sets example invocations rendered in a dedicated help section.
     pub fn example(mut self, examples: impl Into<String>) -> Self {
         self.examples = Some(examples.into());
+        self
+    }
+
+    /// Sets raw text rendered before the help sections.
+    pub fn before_help(mut self, text: impl Into<String>) -> Self {
+        self.before_help = Some(text.into());
+        self
+    }
+
+    /// Sets raw text rendered after the help sections.
+    pub fn after_help(mut self, text: impl Into<String>) -> Self {
+        self.after_help = Some(text.into());
         self
     }
 
@@ -595,6 +613,12 @@ impl Command {
         self
     }
 
+    /// Runs the named subcommand when this command receives no arguments.
+    pub fn default_subcommand(mut self, name: impl Into<String>) -> Self {
+        self.default_subcommand = Some(name.into());
+        self
+    }
+
     /// Adds a subcommand to an existing mutable command.
     pub fn add_subcommand(&mut self, command: Command) -> &mut Self {
         self.subcommands.push(command);
@@ -778,6 +802,17 @@ impl Command {
                     format!("duplicate command group '{}'", group.id),
                 ));
             }
+        }
+
+        if let Some(default) = &self.default_subcommand
+            && !self.subcommands.iter().any(|subcommand| {
+                subcommand.name == *default || subcommand.aliases.contains(default)
+            })
+        {
+            return Err(BuildError::new(
+                path,
+                format!("default subcommand '{default}' does not exist"),
+            ));
         }
 
         let mut seen: HashSet<String> = HashSet::new();

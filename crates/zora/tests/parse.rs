@@ -16,6 +16,30 @@ fn expect_run(parsed: Parsed) -> Invocation {
 }
 
 #[test]
+fn dispatches_default_subcommand_when_no_arguments() {
+    let command = Command::new("app")
+        .default_subcommand("serve")
+        .subcommand(Command::new("serve").action(|_| Ok(())))
+        .subcommand(Command::new("status").action(|_| Ok(())));
+
+    let invocation = expect_run(command.try_parse_from(["app"]).unwrap());
+
+    assert_eq!(invocation.path(), ["app", "serve"]);
+}
+
+#[test]
+fn explicit_subcommand_overrides_default_subcommand() {
+    let command = Command::new("app")
+        .default_subcommand("serve")
+        .subcommand(Command::new("serve").action(|_| Ok(())))
+        .subcommand(Command::new("status").action(|_| Ok(())));
+
+    let invocation = expect_run(command.try_parse_from(["app", "status"]).unwrap());
+
+    assert_eq!(invocation.path(), ["app", "status"]);
+}
+
+#[test]
 fn records_args_len_at_dash() {
     let command = runnable("app")
         .flag(bool_flag("verbose"))

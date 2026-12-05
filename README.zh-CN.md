@@ -136,7 +136,10 @@ async fn main() -> zora::ExitCode {
 `#[zora(hidden)]` 隐藏 flag，`#[zora(value_name = "FILE")]` 设置 flag 取值占位符，
 `#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
 `#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
-`#[zora(action_async = "path")]` 可绑定异步 handler。
+`#[zora(action_async = "path")]` 与异步钩子属性（`pre_run_async`、
+`post_run_async`、`persistent_pre_run_async`、`persistent_post_run_async`）
+可绑定异步 handler。没有内建解析器的字段类型可用
+`#[zora(value_parser = "zora::ValueParser::from_str::<T>()")]` 指定解析表达式。
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
@@ -207,6 +210,9 @@ Command::new("app")
     .term_width(100)                 // help 排版宽度
     .sort_commands(false)            // 保持声明顺序
     .sort_flags(true)                // flag 字母序
+    .default_subcommand("serve")     // 无参数时运行
+    .before_help("自定义页眉")        // help 段落前的原始文本
+    .after_help("自定义页脚")         // help 段落后的原始文本
     .disable_help_flag()
     .disable_help_command()
     .disable_completion_command()

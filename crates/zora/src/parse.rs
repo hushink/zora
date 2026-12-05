@@ -54,6 +54,11 @@ impl Command {
             let tokens = argv.split_off(1);
             return Ok(Parsed::Complete(self.complete_from(tokens)));
         }
+        if argv.is_empty()
+            && let Some(default) = &self.default_subcommand
+        {
+            argv.push(OsString::from(default));
+        }
         let mut argv = argv.into_iter();
 
         let mut current: &'a Command = self;

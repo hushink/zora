@@ -150,8 +150,11 @@ or positional help unless an explicit attribute overrides them;
 `#[zora(skip)]` excludes a field, `#[zora(hidden)]` hides a flag,
 `#[zora(value_name = "FILE")]` sets a flag value placeholder, and
 `#[zora(possible_values = "a,b")]` constrains flag or positional values. Actions can be bound directly with `#[zora(action = "path")]`;
-`#[zora(action_async = "path")]` binds async handlers when zora's `async`
-feature is enabled.
+`#[zora(action_async = "path")]` and the async hook attributes
+(`pre_run_async`, `post_run_async`, `persistent_pre_run_async`,
+`persistent_post_run_async`) bind async handlers when zora's `async` feature is
+enabled. Field types without a built-in parser can supply
+`#[zora(value_parser = "zora::ValueParser::from_str::<T>()")]`.
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
@@ -223,6 +226,9 @@ Command::new("app")
     .term_width(100)                 // help layout width
     .sort_commands(false)            // keep declaration order
     .sort_flags(true)                // alphabetical flags
+    .default_subcommand("serve")     // run when invoked without arguments
+    .before_help("Custom header")    // raw text before help sections
+    .after_help("Custom footer")     // raw text after help sections
     .disable_help_flag()
     .disable_help_command()
     .disable_completion_command()

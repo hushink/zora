@@ -70,6 +70,24 @@ fn renders_argument_descriptions_when_provided() {
 }
 
 #[test]
+fn renders_before_and_after_help_text() {
+    let command = Command::new("app")
+        .before_help("Before everything")
+        .after_help("After everything")
+        .flag(Flag::new("verbose", ValueParser::bool()))
+        .action(|_| Ok(()));
+
+    let text = render(&command);
+
+    let before = text.find("Before everything").expect("before text");
+    let usage = text.find("Usage:").expect("usage section");
+    let flags = text.find("Flags:").expect("flags section");
+    let after = text.find("After everything").expect("after text");
+    assert!(before < usage, "{text}");
+    assert!(flags < after, "{text}");
+}
+
+#[test]
 fn renders_examples_section() {
     let command = Command::new("app")
         .example("app serve\napp status")

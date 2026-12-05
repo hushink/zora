@@ -5,7 +5,10 @@
 //! Doc comments become `about`/`long_about`/help text unless explicit
 //! `#[zora(...)]` attributes override them. Actions can be attached with
 //! `#[zora(action = "path")]` or `#[zora(action_async = "path")]` (with zora's
-//! `async` feature), or manually after the metadata is built.
+//! `async` feature), as can async lifecycle hooks such as
+//! `pre_run_async = "path"`, or handlers can be attached manually after the
+//! metadata is built. Unsupported field types can supply a parser expression
+//! with `#[zora(value_parser = "zora::ValueParser::from_str::<T>()")]`.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
@@ -39,12 +42,19 @@ struct CommandAttrs {
     name: Option<String>,
     about: Option<String>,
     long_about: Option<String>,
+    before_help: Option<String>,
+    after_help: Option<String>,
     version: Option<String>,
     bin_name: Option<String>,
+    default_subcommand: Option<String>,
     aliases: Vec<String>,
     hidden: bool,
     action: Option<syn::Path>,
     action_async: Option<syn::Path>,
+    persistent_pre_run_async: Option<syn::Path>,
+    pre_run_async: Option<syn::Path>,
+    post_run_async: Option<syn::Path>,
+    persistent_post_run_async: Option<syn::Path>,
 }
 
 #[derive(Default)]
@@ -58,6 +68,7 @@ struct FieldAttrs {
     required: bool,
     hidden: bool,
     default: Option<String>,
+    value_parser: Option<syn::Expr>,
     possible_values: Vec<String>,
     subcommand: bool,
     skip: bool,
@@ -217,6 +228,14 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
         let lit = LitStr::new(long_about, Span::call_site());
         expr = quote!(#expr.long_about(#lit));
     }
+    if let Some(before_help) = &attrs.before_help {
+        let lit = LitStr::new(before_help, Span::call_site());
+        expr = quote!(#expr.before_help(#lit));
+    }
+    if let Some(after_help) = &attrs.after_help {
+        let lit = LitStr::new(after_help, Span::call_site());
+        expr = quote!(#expr.after_help(#lit));
+    }
     if let Some(version) = &attrs.version {
         let lit = LitStr::new(version, Span::call_site());
         expr = quote!(#expr.version(#lit));
@@ -224,6 +243,10 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     if let Some(bin_name) = &attrs.bin_name {
         let lit = LitStr::new(bin_name, Span::call_site());
         expr = quote!(#expr.bin_name(#lit));
+    }
+    if let Some(default) = &attrs.default_subcommand {
+        let lit = LitStr::new(default, Span::call_site());
+        expr = quote!(#expr.default_subcommand(#lit));
     }
     for alias in &attrs.aliases {
         let lit = LitStr::new(alias, Span::call_site());
@@ -237,6 +260,18 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     }
     if let Some(action) = &attrs.action_async {
         expr = quote!(#expr.action_async(#action));
+    }
+    if let Some(hook) = &attrs.persistent_pre_run_async {
+        expr = quote!(#expr.persistent_pre_run_async(#hook));
+    }
+    if let Some(hook) = &attrs.pre_run_async {
+        expr = quote!(#expr.pre_run_async(#hook));
+    }
+    if let Some(hook) = &attrs.post_run_async {
+        expr = quote!(#expr.post_run_async(#hook));
+    }
+    if let Some(hook) = &attrs.persistent_post_run_async {
+        expr = quote!(#expr.persistent_post_run_async(#hook));
     }
 
     expr
@@ -261,6 +296,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.required
             || attrs.hidden
             || attrs.value_name.is_some()
+            || attrs.value_parser.is_some()
             || !attrs.possible_values.is_empty()
         {
             return Err(syn::Error::new_spanned(
@@ -286,10 +322,11 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.default.is_some()
             || attrs.hidden
             || attrs.value_name.is_some()
+            || attrs.value_parser.is_some()
         {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, default, hidden, and value_name are not supported on positional arguments",
+                "short, global, default, hidden, value_name, and value_parser are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -318,7 +355,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     }
 
     let (container, inner) = container(&field.ty)?;
-    let parser = parser_for(inner)?;
+    let parser = match &attrs.value_parser {
+        Some(expression) => quote!(#expression),
+        None => parser_for(inner)?,
+    };
     let name_lit = LitStr::new(&default_name, Span::call_site());
     let mut expr = quote!(::zora::Flag::new(#name_lit, #parser));
 
@@ -454,10 +494,16 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.about = Some(string_value(&meta)?);
             } else if meta.path.is_ident("long_about") {
                 parsed.long_about = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("before_help") {
+                parsed.before_help = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("after_help") {
+                parsed.after_help = Some(string_value(&meta)?);
             } else if meta.path.is_ident("version") {
                 parsed.version = Some(string_value(&meta)?);
             } else if meta.path.is_ident("bin_name") {
                 parsed.bin_name = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("default_subcommand") {
+                parsed.default_subcommand = Some(string_value(&meta)?);
             } else if meta.path.is_ident("alias") {
                 parsed.aliases.push(string_value(&meta)?);
             } else if meta.path.is_ident("hidden") {
@@ -467,9 +513,15 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.action =
                     Some(syn::parse_str::<syn::Path>(&value).map_err(|error| meta.error(error))?);
             } else if meta.path.is_ident("action_async") {
-                let value = string_value(&meta)?;
-                parsed.action_async =
-                    Some(syn::parse_str::<syn::Path>(&value).map_err(|error| meta.error(error))?);
+                parsed.action_async = Some(path_value(&meta)?);
+            } else if meta.path.is_ident("persistent_pre_run_async") {
+                parsed.persistent_pre_run_async = Some(path_value(&meta)?);
+            } else if meta.path.is_ident("pre_run_async") {
+                parsed.pre_run_async = Some(path_value(&meta)?);
+            } else if meta.path.is_ident("post_run_async") {
+                parsed.post_run_async = Some(path_value(&meta)?);
+            } else if meta.path.is_ident("persistent_post_run_async") {
+                parsed.persistent_post_run_async = Some(path_value(&meta)?);
             } else {
                 return Err(meta.error("unsupported zora command attribute"));
             }
@@ -509,6 +561,10 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.help = Some(string_value(&meta)?);
             } else if meta.path.is_ident("default") {
                 parsed.default = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("value_parser") {
+                let value = string_value(&meta)?;
+                parsed.value_parser =
+                    Some(syn::parse_str::<syn::Expr>(&value).map_err(|error| meta.error(error))?);
             } else if meta.path.is_ident("positional") {
                 parsed.positional = true;
             } else if meta.path.is_ident("global") {
@@ -573,6 +629,11 @@ fn doc_comment(attrs: &[Attribute]) -> Option<String> {
 
 fn string_value(meta: &ParseNestedMeta<'_>) -> syn::Result<String> {
     Ok(meta.value()?.parse::<LitStr>()?.value())
+}
+
+fn path_value(meta: &ParseNestedMeta<'_>) -> syn::Result<syn::Path> {
+    let value = string_value(meta)?;
+    syn::parse_str::<syn::Path>(&value).map_err(|error| meta.error(error))
 }
 
 fn kebab_case(ident: &str) -> String {

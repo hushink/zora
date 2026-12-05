@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `possible_values` on flags and positionals.
 - `zora-derive`: `#[zora(action_async = "...")]` binds async handlers when
   zora's `async` feature is enabled.
+- `zora-derive`: `value_parser = "..."` supplies a custom parser expression for
+  otherwise unsupported field types, and `pre_run_async`,
+  `post_run_async`, `persistent_pre_run_async`, and
+  `persistent_post_run_async` bind async lifecycle hooks.
 - `zora-doc`: Markdown and man page rendering plus command-tree file
   generation.
 - `zora-doc`: subcommand pages render inherited persistent flags under
@@ -42,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Command::persistent_flags` for reading the flags a command exposes to its
   descendants.
 - `Command::configure_subcommand` for attaching behavior to derived trees.
+- `Command::default_subcommand` (and `#[zora(default_subcommand = "...")]`)
+  dispatches to a named subcommand when invoked without arguments.
+- `Command::before_help` and `after_help` (also derive attributes) render raw
+  text around the help sections.
 - Stricter command validation: flag constraints must reference known flags and
   cannot be empty or repeat a flag; command group identifiers must be unique
   and referenced correctly; flag and positional names must be non-empty,

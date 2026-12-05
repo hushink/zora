@@ -196,6 +196,20 @@ fn rejects_repeated_flag_in_constraint() {
 }
 
 #[test]
+fn rejects_unknown_default_subcommand() {
+    let err = Command::new("app")
+        .default_subcommand("missing")
+        .subcommand(Command::new("serve").action(|_| Ok(())))
+        .validate()
+        .unwrap_err();
+
+    assert!(
+        err.to_string().contains("default subcommand 'missing'"),
+        "{err}"
+    );
+}
+
+#[test]
 fn rejects_unknown_command_group() {
     let err = Command::new("app")
         .subcommand(Command::new("serve").in_group("missing").action(|_| Ok(())))
