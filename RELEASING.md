@@ -31,17 +31,17 @@ history.
 
 ### 3. Protect `main`
 
-After the initial push creates `main`, apply the `main protection` ruleset
-directly with `gh api`; no workflow is involved. It:
+The `main protection` ruleset is applied directly with `gh api`; no workflow is
+involved. Because GitHub rulesets reject the first push to a branch that does
+not exist yet, the bootstrap push uses a temporary repository-administrator
+bypass that is removed immediately after `main` exists. The ruleset:
 
 - requires a pull request (zero approvals, so a solo maintainer can merge),
 - requires the `CI success` status check and an up-to-date branch,
 - requires conversation resolution,
 - blocks deletion and non-fast-forward pushes.
 
-GitHub rulesets reject the first push to a branch that does not exist yet, so
-the bootstrap push is the only operation that happens before protection is
-enabled. Every later change to `main` is PR-only.
+Every change after the bootstrap push is PR-only.
 
 ### 4. Allow merge commits for release PRs
 
