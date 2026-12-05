@@ -169,6 +169,24 @@ fn completes_values_after_inline_equals() {
 }
 
 #[test]
+fn short_inline_values_use_callbacks() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("output", ValueParser::string())
+                .short('o')
+                .complete_values(|context| {
+                    CompletionResult::new(
+                        vec![Candidate::new(format!("{}-out", context.partial()))],
+                        Directive::Default,
+                    )
+                }),
+        )
+        .action(|_| Ok(()));
+
+    assert_eq!(values(&complete(&command, &["-o=st"])), ["st-out"]);
+}
+
+#[test]
 fn callback_receives_prior_flag_values() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let command = recording_command(Arc::clone(&seen));

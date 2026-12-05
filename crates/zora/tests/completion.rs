@@ -20,7 +20,7 @@ fn completes_subcommand_names() {
 
     let result = complete(&command, &[""]);
 
-    assert_eq!(values(&result), ["serve", "status"]);
+    assert_eq!(values(&result), ["completion", "help", "serve", "status"]);
     assert_eq!(result.directive(), &Directive::Default);
 }
 
@@ -87,7 +87,61 @@ fn does_not_complete_hidden_or_deprecated_commands() {
 
     let result = complete(&command, &[""]);
 
-    assert_eq!(values(&result), ["serve"]);
+    assert_eq!(values(&result), ["completion", "help", "serve"]);
+}
+
+#[test]
+fn completes_builtin_completion_shells_and_flags() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    assert_eq!(
+        values(&complete(&command, &["completion", ""])),
+        ["bash", "zsh", "fish", "powershell"]
+    );
+    assert_eq!(values(&complete(&command, &["completion", "z"])), ["zsh"]);
+    assert_eq!(
+        values(&complete(&command, &["completion", "--"])),
+        ["--help", "--no-descriptions"]
+    );
+    assert_eq!(values(&complete(&command, &["completion", "-"])), ["-h"]);
+    assert!(values(&complete(&command, &["completion", "bash", ""])).is_empty());
+}
+
+#[test]
+fn completes_help_targets() {
+    let command = Command::new("app")
+        .subcommand(
+            Command::new("serve")
+                .subcommand(Command::new("start").action(|_| Ok(())))
+                .action(|_| Ok(())),
+        )
+        .subcommand(Command::new("status").action(|_| Ok(())));
+
+    assert_eq!(
+        values(&complete(&command, &["help", ""])),
+        ["serve", "status"]
+    );
+    assert_eq!(
+        values(&complete(&command, &["help", "serve", ""])),
+        ["start"]
+    );
+}
+
+#[test]
+fn completes_short_flag_inline_values() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("format", ValueParser::string())
+                .short('f')
+                .possible_values(["json", "yaml"]),
+        )
+        .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+        .action(|_| Ok(()));
+
+    assert_eq!(values(&complete(&command, &["-f=j"])), ["json"]);
+    assert_eq!(values(&complete(&command, &["-fj"])), ["json"]);
+    assert_eq!(values(&complete(&command, &["-f="])), ["json", "yaml"]);
+    assert_eq!(values(&complete(&command, &["-vf=j"])), ["json"]);
 }
 
 #[test]

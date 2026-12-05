@@ -114,7 +114,9 @@ Command::new("app").subcommand(
 
 Callbacks can inspect best-effort flag state parsed before the partial token
 with `ctx.flag_value`, `ctx.flag_values`, and `ctx.flag_present`. Static
-possible values are completed for a pending flag and after `--flag=`. The
+possible values are completed for a pending flag and after `--flag=` or a short
+inline value such as `-f=value`. Completion also includes the synthesized
+`help` and `completion` commands, their targets, and the supported shells. The
 generated scripts apply `Directive` values where the target shell supports
 them.
 

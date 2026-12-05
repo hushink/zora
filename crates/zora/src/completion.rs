@@ -392,6 +392,9 @@ impl Command {
         let mut pending_flag: Option<&'a Flag> = None;
         let mut values: HashMap<String, Vec<OsString>> = HashMap::new();
         let mut present: HashSet<String> = HashSet::new();
+        let mut builtin_completion = false;
+        let mut builtin_completion_shell_seen = false;
+        let mut builtin_help = false;
 
         for token in &tokens {
             if let Some(flag) = pending_flag.take() {
@@ -465,14 +468,38 @@ impl Command {
                 continue;
             }
 
-            if positional_count == 0
-                && let Some(subcommand) = find_subcommand(current, text)
-            {
-                inherited.extend(current.persistent_flags.iter());
-                path.push(subcommand.name.clone());
-                current = subcommand;
+            if positional_count == 0 && !builtin_completion && !builtin_help {
+                if text == "completion" && completion_builtin_available(current) {
+                    builtin_completion = true;
+                    continue;
+                }
+                if text == "help" && help_builtin_available(current) {
+                    builtin_help = true;
+                    continue;
+                }
+                if let Some(subcommand) = find_subcommand(current, text) {
+                    inherited.extend(current.persistent_flags.iter());
+                    path.push(subcommand.name.clone());
+                    current = subcommand;
+                    continue;
+                }
+            }
+
+            if builtin_completion {
+                if !text.starts_with('-') && Shell::from_name(text).is_some() {
+                    builtin_completion_shell_seen = true;
+                }
                 continue;
             }
+
+            if builtin_help {
+                if let Some(subcommand) = find_subcommand(current, text) {
+                    path.push(subcommand.name.clone());
+                    current = subcommand;
+                }
+                continue;
+            }
+
             positional_count += 1;
         }
 
@@ -484,19 +511,42 @@ impl Command {
             present: &present,
         };
 
-        if let Some(flag) = pending_flag {
-            return match &flag.complete_values {
-                Some(complete) => complete(&context),
+        if builtin_completion {
+            return complete_builtin_completion(
+                &partial,
+                after_terminator,
+                builtin_completion_shell_seen,
+            );
+        }
+
+        if builtin_help {
+            return complete_help_targets(current, &partial);
+        }
+
+        let complete_value = |flag: &Flag, value_partial: &str| -> CompletionResult {
+            let value_context = CompletionCtx {
+                command_path: &path,
+                partial: value_partial,
+                prior_args: &tokens,
+                values: &values,
+                present: &present,
+            };
+            match &flag.complete_values {
+                Some(complete) => complete(&value_context),
                 None => {
                     let candidates = flag
                         .possible_values
                         .iter()
-                        .filter(|value| value.starts_with(&partial))
+                        .filter(|value| value.starts_with(value_partial))
                         .map(|value| Candidate::new(value.clone()))
                         .collect();
                     CompletionResult::new(candidates, Directive::Default)
                 }
-            };
+            }
+        };
+
+        if let Some(flag) = pending_flag {
+            return complete_value(flag, &partial);
         }
 
         if !after_terminator
@@ -508,25 +558,15 @@ impl Command {
                 .find(|flag| flag.name == name)
             && flag.parser.takes_value
         {
-            let value_context = CompletionCtx {
-                command_path: &path,
-                partial: value_partial,
-                prior_args: &tokens,
-                values: &values,
-                present: &present,
-            };
-            return match &flag.complete_values {
-                Some(complete) => complete(&value_context),
-                None => {
-                    let candidates = flag
-                        .possible_values
-                        .iter()
-                        .filter(|value| value.starts_with(value_partial))
-                        .map(|value| Candidate::new(value.clone()))
-                        .collect();
-                    CompletionResult::new(candidates, Directive::Default)
-                }
-            };
+            return complete_value(flag, value_partial);
+        }
+
+        if !after_terminator
+            && let Some(body) = partial.strip_prefix('-')
+            && !body.starts_with('-')
+            && let Some((flag, value_partial)) = short_inline_value(body, current, &inherited)
+        {
+            return complete_value(flag, value_partial);
         }
 
         if !after_terminator && partial.starts_with("--") {
@@ -567,8 +607,8 @@ impl Command {
             if let Some(complete) = &current.complete_children {
                 return complete(&context);
             }
-            if current.subcommands.iter().any(|command| !command.hidden) {
-                let candidates = current
+            if !current.subcommands.is_empty() {
+                let mut candidates: Vec<Candidate> = current
                     .subcommands
                     .iter()
                     .filter(|command| !command.hidden && command.deprecated.is_none())
@@ -580,6 +620,26 @@ impl Command {
                     })
                     .filter(|candidate| candidate.value.starts_with(&partial))
                     .collect();
+
+                if help_builtin_available(current) {
+                    let candidate = Candidate::with_description("help", "Print this help message");
+                    if candidate.value().starts_with(&partial) {
+                        candidates.push(candidate);
+                    }
+                }
+                if completion_builtin_available(current) {
+                    let candidate = Candidate::with_description(
+                        "completion",
+                        "Generate shell completion scripts",
+                    );
+                    if candidate.value().starts_with(&partial) {
+                        candidates.push(candidate);
+                    }
+                }
+                if current.sort_commands {
+                    candidates.sort_by(|left, right| left.value().cmp(right.value()));
+                }
+
                 return CompletionResult::new(candidates, Directive::Default);
             }
         }
@@ -621,4 +681,99 @@ fn find_subcommand<'a>(current: &'a Command, name: &str) -> Option<&'a Command> 
         .subcommands
         .iter()
         .find(|command| command.name == name || command.aliases.iter().any(|alias| alias == name))
+}
+
+fn has_command_named(command: &Command, name: &str) -> bool {
+    command.subcommands.iter().any(|subcommand| {
+        subcommand.name == name || subcommand.aliases.iter().any(|alias| alias == name)
+    })
+}
+
+fn help_builtin_available(command: &Command) -> bool {
+    command.help_command_enabled
+        && !command.subcommands.is_empty()
+        && !has_command_named(command, "help")
+}
+
+fn completion_builtin_available(command: &Command) -> bool {
+    command.completion_command_enabled && !has_command_named(command, "completion")
+}
+
+fn complete_builtin_completion(
+    partial: &str,
+    after_terminator: bool,
+    shell_seen: bool,
+) -> CompletionResult {
+    if after_terminator {
+        return CompletionResult::new(Vec::new(), crate::Directive::Default);
+    }
+
+    if partial.starts_with("--") {
+        let candidates = ["--help", "--no-descriptions"]
+            .into_iter()
+            .filter(|value| value.starts_with(partial))
+            .map(Candidate::new)
+            .collect();
+        return CompletionResult::new(candidates, crate::Directive::Default);
+    }
+
+    if partial.starts_with('-') {
+        let candidates = ["-h"]
+            .into_iter()
+            .filter(|value| value.starts_with(partial))
+            .map(Candidate::new)
+            .collect();
+        return CompletionResult::new(candidates, crate::Directive::Default);
+    }
+
+    if shell_seen {
+        return CompletionResult::new(Vec::new(), crate::Directive::Default);
+    }
+
+    let candidates = [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell]
+        .into_iter()
+        .map(Shell::name)
+        .filter(|value| value.starts_with(partial))
+        .map(Candidate::new)
+        .collect();
+    CompletionResult::new(candidates, crate::Directive::Default)
+}
+
+fn complete_help_targets(current: &Command, partial: &str) -> CompletionResult {
+    let mut candidates: Vec<Candidate> = current
+        .subcommands
+        .iter()
+        .filter(|command| !command.hidden && command.deprecated.is_none())
+        .map(|command| {
+            Candidate::with_description(
+                command.name.clone(),
+                command.about.clone().unwrap_or_default(),
+            )
+        })
+        .filter(|candidate| candidate.value.starts_with(partial))
+        .collect();
+    if current.sort_commands {
+        candidates.sort_by(|left, right| left.value().cmp(right.value()));
+    }
+    CompletionResult::new(candidates, crate::Directive::Default)
+}
+
+fn short_inline_value<'a, 'b>(
+    body: &'b str,
+    current: &'a Command,
+    inherited: &[&'a Flag],
+) -> Option<(&'a Flag, &'b str)> {
+    for (index, short) in body.char_indices() {
+        let flag = all_flags(current, inherited)
+            .into_iter()
+            .find(|flag| flag.short == Some(short))?;
+        if flag.parser.takes_value {
+            let rest = &body[index + short.len_utf8()..];
+            if rest.is_empty() {
+                return None;
+            }
+            return Some((flag, rest.strip_prefix('=').unwrap_or(rest)));
+        }
+    }
+    None
 }

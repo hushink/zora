@@ -81,7 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Completion callbacks expose best-effort flag values and presence through
   `CompletionCtx::flag_value`, `flag_values`, and `flag_present`.
 - Completion fills static possible values for a pending flag and after
-  `--flag=`.
+  `--flag=` or a short inline value (`-f=value`, `-fvalue`).
+- Completion suggests synthesized `help` and `completion` commands, shell names
+  and flags after `completion`, and subcommands after `help`.
 - Generated completion scripts apply directives where the shell supports them:
   bash handles `default`, `nofilecomp`, `nospace`, `keeporder`, and `error`;
   zsh, fish, and PowerShell handle descriptions, ordering, and error reporting.

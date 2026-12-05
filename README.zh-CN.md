@@ -105,8 +105,9 @@ Command::new("app").subcommand(
 ```
 
 回调可通过 `ctx.flag_value`、`ctx.flag_values` 与 `ctx.flag_present` 读取 partial
-之前已解析的 flag 状态（尽力而为）。待填值 flag 以及 `--flag=` 之后的静态候选值
-也会自动补全。生成的脚本会在目标 shell 支持时应用 `Directive`。
+之前已解析的 flag 状态（尽力而为）。待填值 flag、`--flag=` 以及 `-f=value` 这类短
+flag 内联值也会自动补全。补全候选还包含合成的 `help`、`completion` 命令、它们
+的目标以及支持的 shell。生成的脚本会在目标 shell 支持时应用 `Directive`。
 
 ## Async
 
