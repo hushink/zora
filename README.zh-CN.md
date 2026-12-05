@@ -287,6 +287,7 @@ Command::new("app")
     .disable_no_desc_flag()          // 移除 completion 的 --no-descriptions
     .disable_version_flag()
     .enable_prefix_matching()
+    .enable_case_insensitive()       // 命令名与别名不区分大小写
     .disable_suggestions()
     .silence_usage()                 // 用法错误中省略 usage
     .silence_errors()                // 完全关闭错误输出

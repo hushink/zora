@@ -314,6 +314,7 @@ Command::new("app")
     .disable_no_desc_flag()          // remove completion --no-descriptions
     .disable_version_flag()
     .enable_prefix_matching()
+    .enable_case_insensitive()       // match commands and aliases case-insensitively
     .disable_suggestions()
     .silence_usage()                 // omit usage from usage errors
     .silence_errors()                // suppress error output entirely

@@ -14,6 +14,32 @@ fn flag_long_names(flag: &Flag) -> impl Iterator<Item = &str> {
     std::iter::once(flag.name.as_str()).chain(flag.aliases.iter().map(String::as_str))
 }
 
+pub(crate) fn name_matches(case_insensitive: bool, candidate: &str, name: &str) -> bool {
+    if case_insensitive {
+        candidate.eq_ignore_ascii_case(name)
+    } else {
+        candidate == name
+    }
+}
+
+pub(crate) fn subcommand_matches(parent: &Command, subcommand: &Command, name: &str) -> bool {
+    name_matches(parent.case_insensitive, &subcommand.name, name)
+        || subcommand
+            .aliases
+            .iter()
+            .any(|alias| name_matches(parent.case_insensitive, alias, name))
+}
+
+pub(crate) fn name_has_prefix(case_insensitive: bool, candidate: &str, prefix: &str) -> bool {
+    if case_insensitive {
+        candidate
+            .to_ascii_lowercase()
+            .starts_with(&prefix.to_ascii_lowercase())
+    } else {
+        candidate.starts_with(prefix)
+    }
+}
+
 /// A command in a command tree.
 ///
 /// Commands form a tree: each command can have subcommands, flags, and
@@ -44,6 +70,7 @@ pub struct Command {
     pub(crate) suggestions: bool,
     pub(crate) suggestions_min_distance: usize,
     pub(crate) prefix_matching: bool,
+    pub(crate) case_insensitive: bool,
     pub(crate) silence_errors: bool,
     pub(crate) silence_usage: bool,
     pub(crate) error_prefix: String,
@@ -150,9 +177,9 @@ impl Command {
 
     /// Finds a subcommand by name or alias.
     pub fn find_subcommand(&self, name: &str) -> Option<&Command> {
-        self.subcommands.iter().find(|command| {
-            command.name == name || command.aliases.iter().any(|alias| alias == name)
-        })
+        self.subcommands
+            .iter()
+            .find(|command| subcommand_matches(self, command, name))
     }
 
     /// Creates a new command with the given name.
@@ -200,6 +227,7 @@ impl Command {
             suggestions: true,
             suggestions_min_distance: 2,
             prefix_matching: false,
+            case_insensitive: false,
             silence_errors: false,
             silence_usage: false,
             error_prefix: "error:".to_owned(),
@@ -466,6 +494,12 @@ impl Command {
         self
     }
 
+    /// Enables case-insensitive matching for subcommand names and aliases.
+    pub fn enable_case_insensitive(mut self) -> Self {
+        self.case_insensitive = true;
+        self
+    }
+
     /// Adds an alias accepted in place of the command name.
     pub fn alias(mut self, alias: impl Into<String>) -> Self {
         self.aliases.push(alias.into());
@@ -708,7 +742,8 @@ impl Command {
     /// Resolves a command path, returning each command from this command to the
     /// target command in order.
     pub fn command_path<'a>(&'a self, path: &[String]) -> Option<Vec<&'a Command>> {
-        if path.first().map(String::as_str) != Some(self.name.as_str()) {
+        let first = path.first()?;
+        if !name_matches(self.case_insensitive, &self.name, first) {
             return None;
         }
 
@@ -718,7 +753,7 @@ impl Command {
             let next = current
                 .subcommands
                 .iter()
-                .find(|command| command.name == *name)?;
+                .find(|command| subcommand_matches(current, command, name))?;
             commands.push(next);
             current = next;
         }
@@ -751,8 +786,13 @@ impl Command {
     where
         F: FnOnce(Command) -> Command,
     {
+        let case_insensitive = self.case_insensitive;
         let Some(index) = self.subcommands.iter().position(|command| {
-            command.name == name || command.aliases.iter().any(|alias| alias == name)
+            name_matches(case_insensitive, &command.name, name)
+                || command
+                    .aliases
+                    .iter()
+                    .any(|alias| name_matches(case_insensitive, alias, name))
         }) else {
             return self;
         };
@@ -981,9 +1021,10 @@ impl Command {
         }
 
         if let Some(default) = &self.default_subcommand
-            && !self.subcommands.iter().any(|subcommand| {
-                subcommand.name == *default || subcommand.aliases.contains(default)
-            })
+            && !self
+                .subcommands
+                .iter()
+                .any(|subcommand| subcommand_matches(self, subcommand, default))
         {
             return Err(BuildError::new(
                 path,
@@ -992,6 +1033,13 @@ impl Command {
         }
 
         let mut seen: HashSet<String> = HashSet::new();
+        let normalize = |name: &str| {
+            if self.case_insensitive {
+                name.to_ascii_lowercase()
+            } else {
+                name.to_owned()
+            }
+        };
         for subcommand in &self.subcommands {
             if subcommand.name.starts_with("__") {
                 return Err(BuildError::new(
@@ -999,14 +1047,14 @@ impl Command {
                     format!("subcommand name '{}' is reserved", subcommand.name),
                 ));
             }
-            if !seen.insert(subcommand.name.clone()) {
+            if !seen.insert(normalize(&subcommand.name)) {
                 return Err(BuildError::new(
                     path,
                     format!("duplicate subcommand '{}'", subcommand.name),
                 ));
             }
             for alias in &subcommand.aliases {
-                if !seen.insert(alias.clone()) {
+                if !seen.insert(normalize(alias)) {
                     return Err(BuildError::new(
                         path,
                         format!("alias '{alias}' conflicts with an existing command name or alias"),
