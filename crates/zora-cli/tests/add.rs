@@ -71,7 +71,7 @@ fn adds_nested_command_under_a_parent() {
         main.contains(".configure_subcommand(\"deploy\", |command| {"),
         "{main}"
     );
-    assert!(main.contains("command.subcommand("), "{main}");
+    assert!(main.contains(".subcommand("), "{main}");
     assert!(main.contains("zora::Command::new(\"status\")"), "{main}");
     assert!(
         main.contains(".about(\"Show deployment status\")"),
@@ -84,21 +84,45 @@ fn adds_nested_command_under_a_parent() {
 }
 
 #[test]
-fn rejects_command_paths_deeper_than_one_parent() {
+fn adds_deeply_nested_command_path() {
     let (_parent, project) = scaffold("demo-app");
-
-    let error = add_command_path(
-        &["one".to_owned(), "two".to_owned(), "three".to_owned()],
+    add_command("one", &project, &AddOptions::default()).unwrap();
+    add_command_path(
+        &["one".to_owned(), "two".to_owned()],
         &project,
         &AddOptions::default(),
     )
-    .unwrap_err();
+    .unwrap();
 
+    add_command_path(
+        &["one".to_owned(), "two".to_owned(), "three".to_owned()],
+        &project,
+        &AddOptions {
+            about: Some("Leaf command".to_owned()),
+        },
+    )
+    .unwrap();
+
+    let main = fs::read_to_string(project.join("src/main.rs")).unwrap();
     assert!(
-        error
-            .to_string()
-            .contains("deeper than one parent are not supported"),
-        "{error}"
+        main.contains(".configure_subcommand(\"one\", |command| {"),
+        "{main}"
+    );
+    assert!(
+        main.contains(".configure_subcommand(\"two\", |command| {"),
+        "{main}"
+    );
+    assert!(main.contains("zora::Command::new(\"three\")"), "{main}");
+    assert!(main.contains(".about(\"Leaf command\")"), "{main}");
+
+    let one = main.find("zora::Command::new(\"one\")").unwrap();
+    let configure_one = main.find(".configure_subcommand(\"one\"").unwrap();
+    let two = main.find("zora::Command::new(\"two\")").unwrap();
+    let configure_two = main.find(".configure_subcommand(\"two\"").unwrap();
+    let three = main.find("zora::Command::new(\"three\")").unwrap();
+    assert!(
+        one < configure_one && configure_one < two && two < configure_two && configure_two < three,
+        "{main}"
     );
 }
 

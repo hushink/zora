@@ -74,15 +74,8 @@ pub fn add_command_path(
     for name in path {
         validate_command_name(name)?;
     }
-    if path.len() > 2 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "command paths deeper than one parent are not supported",
-        ));
-    }
 
     let leaf = path.last().expect("path is not empty");
-    let parent = path.len().checked_sub(2).map(|index| &path[index]);
     let main_path = directory.join("src/main.rs");
     if !main_path.is_file() {
         return Err(io::Error::new(
@@ -125,20 +118,32 @@ pub fn add_command_path(
         .clone()
         .unwrap_or_else(|| format!("{leaf} command"));
     let escaped_about = rust_string_escape(&about);
-    let insertion = match parent {
-        Some(parent) => {
-            let escaped_parent = rust_string_escape(parent);
-            format!(
-                "        .configure_subcommand(\"{escaped_parent}\", |command| {{\n            command.subcommand(\n                zora::Command::new(\"{escaped_leaf}\")\n                    .about(\"{escaped_about}\")\n                    .action(|_ctx| {{\n                        println!(\"{escaped_leaf}\");\n                        Ok(())\n                    }}),\n            )\n        }})\n"
-            )
-        }
-        None => format!(
-            "        .subcommand(\n            zora::Command::new(\"{escaped_leaf}\")\n                .about(\"{escaped_about}\")\n                .action(|_ctx| {{\n                    println!(\"{escaped_leaf}\");\n                    Ok(())\n                }}),\n        )\n"
-        ),
-    };
+    let insertion = render_command_chain(path, &escaped_about, 8);
     source.insert_str(insertion_at, &insertion);
     fs::write(&main_path, source)?;
     Ok(main_path)
+}
+
+fn render_command_chain(path: &[String], escaped_about: &str, indent: usize) -> String {
+    let spaces = " ".repeat(indent);
+    let leaf = path.last().expect("command path is not empty");
+    let escaped_leaf = rust_string_escape(leaf);
+
+    if path.len() == 1 {
+        return format!(
+            "{spaces}.subcommand(\n{body}zora::Command::new(\"{escaped_leaf}\")\n{method}.about(\"{escaped_about}\")\n{method}.action(|_ctx| {{\n{action}println!(\"{escaped_leaf}\");\n{action}Ok(())\n{method}}}),\n{spaces})\n",
+            body = " ".repeat(indent + 4),
+            method = " ".repeat(indent + 8),
+            action = " ".repeat(indent + 12),
+        );
+    }
+
+    let parent = rust_string_escape(&path[0]);
+    let child = render_command_chain(&path[1..], escaped_about, indent + 8);
+    format!(
+        "{spaces}.configure_subcommand(\"{parent}\", |command| {{\n{command}command\n{child}{spaces}}})\n",
+        command = " ".repeat(indent + 4),
+    )
 }
 
 fn validate_command_name(name: &str) -> io::Result<()> {
