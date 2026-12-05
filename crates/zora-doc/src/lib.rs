@@ -1226,22 +1226,26 @@ fn flag_description(flag: &Flag) -> String {
     if flag.is_required() {
         push_detail(&mut description, "(required)");
     }
-    if let Some(default) = flag.default_value_raw() {
+    if !flag.hides_default_value()
+        && let Some(default) = flag.default_value_raw()
+    {
         push_detail(
             &mut description,
             &format!("[default: {}]", default.to_string_lossy()),
         );
     }
-    if let Some(env) = flag.env_var() {
+    if !flag.hides_env()
+        && let Some(env) = flag.env_var()
+    {
         push_detail(&mut description, &format!("[env: {env}]"));
     }
-    if !flag.aliases().is_empty() {
+    if !flag.hides_aliases() && !flag.aliases().is_empty() {
         push_detail(
             &mut description,
             &format!("[aliases: {}]", flag.aliases().join(", ")),
         );
     }
-    if !flag.possible_value_list().is_empty() {
+    if !flag.hides_possible_values() && !flag.possible_value_list().is_empty() {
         push_detail(
             &mut description,
             &format!(

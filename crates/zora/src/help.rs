@@ -642,14 +642,14 @@ impl Command {
         {
             *first = bin_name.clone();
         }
+        let template = commands
+            .iter()
+            .rev()
+            .find_map(|command| command.version_template.as_deref());
         writeln!(
             writer,
             "{}",
-            version_line(
-                target.version_template.as_deref(),
-                &segments.join(" "),
-                version
-            )
+            version_line(template, &segments.join(" "), version)
         )
     }
 
@@ -818,25 +818,29 @@ fn write_flag_rows(
                 }
                 description.push_str("(required)");
             }
-            if let Some(default) = &flag.default_value {
+            if !flag.hide_default_value
+                && let Some(default) = &flag.default_value
+            {
                 if !description.is_empty() {
                     description.push(' ');
                 }
                 description.push_str(&format!("[default: {}]", default.to_string_lossy()));
             }
-            if let Some(env) = &flag.env {
+            if !flag.hide_env
+                && let Some(env) = &flag.env
+            {
                 if !description.is_empty() {
                     description.push(' ');
                 }
                 description.push_str(&format!("[env: {env}]"));
             }
-            if !flag.aliases.is_empty() {
+            if !flag.hide_aliases && !flag.aliases.is_empty() {
                 if !description.is_empty() {
                     description.push(' ');
                 }
                 description.push_str(&format!("[aliases: {}]", flag.aliases.join(", ")));
             }
-            if !flag.possible_values.is_empty() {
+            if !flag.hide_possible_values && !flag.possible_values.is_empty() {
                 if !description.is_empty() {
                     description.push(' ');
                 }

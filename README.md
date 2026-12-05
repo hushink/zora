@@ -209,6 +209,9 @@ or positional help unless an explicit attribute overrides them;
 `#[zora(alias = "...")]` adds a command alias on structs/enums or a long flag
 alias on fields, `#[zora(require_equals)]` requires `--flag=<value>` for a flag,
 `#[zora(allow_hyphen_values)]` lets a positional accept hyphen-prefixed values,
+`#[zora(hide_default_value)]`, `#[zora(hide_env)]`,
+`#[zora(hide_possible_values)]`, and `#[zora(hide_aliases)]` hide flag details
+from human-readable help and docs,
 `#[zora(version_template = "...")]` customizes `--version`
 output with `{name}` and `{version}` placeholders,
 `#[zora(ignore_unknown_flags)]` drops unrecognized flags,
@@ -333,7 +336,12 @@ Command::new("app")
 ```
 
 Flags can require `--flag=<value>` with `.require_equals()`, and positionals
-can accept values beginning with `-` via `.allow_hyphen_values()`.
+can accept values beginning with `-` via `.allow_hyphen_values()`. Hide flag
+details from human-readable output with `.hide_default_value()`,
+`.hide_env()`, `.hide_possible_values()`, and `.hide_aliases()`.
+
+Subcommands inherit the nearest ancestor `version_template` unless they set
+their own.
 
 Flags can be collected under a heading in `--help` with
 `.flag_group(Group::new("network", "Network"))` and `.help_group("network")` on

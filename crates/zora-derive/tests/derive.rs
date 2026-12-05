@@ -232,6 +232,38 @@ fn builds_require_equals_flags_and_hyphen_positionals() {
 }
 
 #[test]
+fn hides_flag_details_from_derive() {
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(name = "app")]
+    struct App {
+        #[zora(
+            help = "Mode",
+            alias = "colour",
+            default = "auto",
+            env = "APP_MODE",
+            possible_values = "auto,never",
+            hide_default_value,
+            hide_env,
+            hide_possible_values,
+            hide_aliases
+        )]
+        mode: Option<String>,
+    }
+
+    let command = App::command().action(|_| Ok(()));
+    let mut output = Vec::new();
+    command.render_help_to(&mut output).unwrap();
+    let help = String::from_utf8(output).unwrap();
+
+    assert!(help.contains("Mode"), "{help}");
+    assert!(!help.contains("[default:"), "{help}");
+    assert!(!help.contains("[env:"), "{help}");
+    assert!(!help.contains("[possible values:"), "{help}");
+    assert!(!help.contains("[aliases:"), "{help}");
+}
+
+#[test]
 fn derived_tree_runs_after_attaching_actions() {
     let command = App::command()
         .configure_subcommand("serve", |command| command.action(|_| Ok(())))
