@@ -10,6 +10,10 @@ type Action = Box<dyn for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()>>;
 type ArgsValidator = Box<dyn Fn(&[OsString]) -> std::result::Result<(), String>>;
 type FlagErrorHandler = Box<dyn for<'a> Fn(&'a Command, Error) -> Error>;
 
+fn flag_long_names(flag: &Flag) -> impl Iterator<Item = &str> {
+    std::iter::once(flag.name.as_str()).chain(flag.aliases.iter().map(String::as_str))
+}
+
 /// A command in a command tree.
 ///
 /// Commands form a tree: each command can have subcommands, flags, and
@@ -22,6 +26,7 @@ pub struct Command {
     pub(crate) before_help: Option<String>,
     pub(crate) after_help: Option<String>,
     pub(crate) version: Option<String>,
+    pub(crate) version_template: Option<String>,
     pub(crate) bin_name: Option<String>,
     pub(crate) sort_commands: bool,
     pub(crate) sort_flags: bool,
@@ -169,6 +174,7 @@ impl Command {
             before_help: None,
             after_help: None,
             version: None,
+            version_template: None,
             bin_name: None,
             sort_commands: true,
             sort_flags: false,
@@ -369,6 +375,15 @@ impl Command {
     /// Sets the version reported by `--version` and `-V` on this command.
     pub fn version(mut self, version: impl Into<String>) -> Self {
         self.version = Some(version.into());
+        self
+    }
+
+    /// Sets the template used for version output.
+    ///
+    /// `{name}` is replaced with the command's display name and `{version}`
+    /// with its version.
+    pub fn version_template(mut self, template: impl Into<String>) -> Self {
+        self.version_template = Some(template.into());
         self
     }
 
@@ -1051,6 +1066,38 @@ impl Command {
                     format!("duplicate flag '--{}'", flag.name),
                 ));
             }
+            for alias in &flag.aliases {
+                if alias.is_empty() {
+                    return Err(BuildError::new(path, "flag alias cannot be empty"));
+                }
+                if alias.contains('=') {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag alias '{alias}' cannot contain '='"),
+                    ));
+                }
+                if alias.chars().any(char::is_whitespace) {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag alias '{alias}' cannot contain whitespace"),
+                    ));
+                }
+                if self.help_flag_enabled && alias == "help" {
+                    return Err(BuildError::new(
+                        path,
+                        "flag alias '--help' conflicts with the built-in help flag",
+                    ));
+                }
+                if self.version.is_some() && self.version_flag_enabled && alias == "version" {
+                    return Err(BuildError::new(
+                        path,
+                        "flag alias '--version' conflicts with the built-in version flag",
+                    ));
+                }
+                if !seen_long.insert(alias.as_str()) {
+                    return Err(BuildError::new(path, format!("duplicate flag '--{alias}'")));
+                }
+            }
             if let Some(short) = flag.short
                 && !seen_short.insert(short)
             {
@@ -1123,7 +1170,9 @@ impl Command {
                 }
             }
             for inherited_flag in inherited {
-                if flag.name == inherited_flag.name {
+                if flag_long_names(flag).any(|name| {
+                    flag_long_names(inherited_flag).any(|inherited_name| inherited_name == name)
+                }) {
                     return Err(BuildError::new(
                         path,
                         format!(

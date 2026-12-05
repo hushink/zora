@@ -16,6 +16,10 @@ fn main() -> zora::ExitCode {
                 )
                 .flag(Flag::new("git", ValueParser::bool()).help("Initialize a git repository"))
                 .flag(
+                    Flag::new("dry-run", ValueParser::bool())
+                        .help("Print files without creating the project"),
+                )
+                .flag(
                     Flag::new("description", ValueParser::string())
                         .value_name("TEXT")
                         .help("Package description and application about text"),
@@ -55,6 +59,24 @@ fn main() -> zora::ExitCode {
                         .get_one::<PathBuf>("path")
                         .map(PathBuf::as_path)
                         .unwrap_or_else(|| Path::new("."));
+
+                    if ctx.matches.get_flag("dry-run") {
+                        return match zora_cli::plan_project(
+                            &name.to_string_lossy(),
+                            parent,
+                            &options,
+                            &metadata,
+                        ) {
+                            Ok(plan) => {
+                                println!("Would create project at {}", plan.directory().display());
+                                for file in plan.files() {
+                                    println!("  {}", file.path().display());
+                                }
+                                Ok(())
+                            }
+                            Err(error) => Err(zora::RuntimeError::new(error).into()),
+                        };
+                    }
 
                     match zora_cli::create_project_with_metadata(
                         &name.to_string_lossy(),

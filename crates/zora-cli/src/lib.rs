@@ -35,6 +35,58 @@ pub struct ProjectMetadata {
     pub license: Option<String>,
 }
 
+/// A file that scaffolding would create.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFile {
+    path: PathBuf,
+    contents: String,
+}
+
+impl ProjectFile {
+    /// Returns the file path relative to the project directory.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Returns the file contents.
+    pub fn contents(&self) -> &str {
+        &self.contents
+    }
+}
+
+/// The files a scaffolding operation would create.
+#[derive(Debug, Clone)]
+pub struct ProjectPlan {
+    directory: PathBuf,
+    files: Vec<ProjectFile>,
+}
+
+impl ProjectPlan {
+    /// Returns the project directory.
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
+    /// Returns the planned files.
+    pub fn files(&self) -> &[ProjectFile] {
+        &self.files
+    }
+}
+
+/// Plans a new project without creating any files.
+pub fn plan_project(
+    name: &str,
+    parent: &Path,
+    options: &NewOptions,
+    metadata: &ProjectMetadata,
+) -> std::io::Result<ProjectPlan> {
+    let directory = project_directory(name, parent)?;
+    Ok(ProjectPlan {
+        directory,
+        files: project_files(name, options, metadata),
+    })
+}
+
 /// Creates a new project in `parent/name`.
 pub fn create_project(name: &str, parent: &Path, options: &NewOptions) -> std::io::Result<PathBuf> {
     create_project_with_metadata(name, parent, options, &ProjectMetadata::default())
@@ -47,15 +99,7 @@ pub fn create_project_with_metadata(
     options: &NewOptions,
     metadata: &ProjectMetadata,
 ) -> std::io::Result<PathBuf> {
-    validate_name(name)?;
-
-    let directory = parent.join(name);
-    if directory.exists() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("directory '{}' already exists", directory.display()),
-        ));
-    }
+    let directory = project_directory(name, parent)?;
 
     fs::create_dir_all(directory.join("src"))?;
 
@@ -72,12 +116,36 @@ pub fn create_project_with_metadata(
     Ok(directory)
 }
 
+fn project_directory(name: &str, parent: &Path) -> io::Result<PathBuf> {
+    validate_name(name)?;
+
+    let directory = parent.join(name);
+    if directory.exists() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("directory '{}' already exists", directory.display()),
+        ));
+    }
+    Ok(directory)
+}
+
 fn write_project(
     name: &str,
     directory: &Path,
     options: &NewOptions,
     metadata: &ProjectMetadata,
 ) -> io::Result<()> {
+    for file in project_files(name, options, metadata) {
+        let path = directory.join(file.path());
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, file.contents)?;
+    }
+    Ok(())
+}
+
+fn project_files(name: &str, options: &NewOptions, metadata: &ProjectMetadata) -> Vec<ProjectFile> {
     let cargo = if options.builder {
         CARGO_BUILDER
     } else {
@@ -94,24 +162,29 @@ fn write_project(
         .clone()
         .unwrap_or_else(|| format!("{name} command-line application"));
 
-    fs::write(
-        directory.join("Cargo.toml"),
-        cargo
-            .replace("__NAME__", name)
-            .replace("__ZORA_VERSION__", release_line)
-            .replace("__PACKAGE_METADATA__", &package_metadata(metadata)),
-    )?;
-    fs::write(
-        directory.join("src/main.rs"),
-        main.replace("__NAME__", name)
-            .replace("__ABOUT__", &rust_string_escape(&about)),
-    )?;
-    fs::write(
-        directory.join("README.md"),
-        README.replace("__NAME__", name),
-    )?;
-    fs::write(directory.join(".gitignore"), GITIGNORE)?;
-    Ok(())
+    vec![
+        ProjectFile {
+            path: PathBuf::from("Cargo.toml"),
+            contents: cargo
+                .replace("__NAME__", name)
+                .replace("__ZORA_VERSION__", release_line)
+                .replace("__PACKAGE_METADATA__", &package_metadata(metadata)),
+        },
+        ProjectFile {
+            path: PathBuf::from("src/main.rs"),
+            contents: main
+                .replace("__NAME__", name)
+                .replace("__ABOUT__", &rust_string_escape(&about)),
+        },
+        ProjectFile {
+            path: PathBuf::from("README.md"),
+            contents: README.replace("__NAME__", name),
+        },
+        ProjectFile {
+            path: PathBuf::from(".gitignore"),
+            contents: GITIGNORE.to_owned(),
+        },
+    ]
 }
 
 fn package_metadata(metadata: &ProjectMetadata) -> String {

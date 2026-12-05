@@ -140,6 +140,19 @@ fn renders_arguments_and_subcommands() {
 }
 
 #[test]
+fn renders_flag_aliases() {
+    let command =
+        Command::new("app").flag(Flag::new("color", ValueParser::string()).alias("colour"));
+
+    let text = render_yaml(&command);
+
+    assert!(
+        text.contains("  - name: \"color\"\n    aliases:\n      - \"colour\""),
+        "{text}"
+    );
+}
+
+#[test]
 fn escapes_yaml_strings() {
     let command = Command::new("app").long_about("say \"hi\" \\ bye\nnext\tline");
 

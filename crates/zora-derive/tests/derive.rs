@@ -170,6 +170,32 @@ fn builds_commands_with_recent_command_and_flag_features() {
 }
 
 #[test]
+fn builds_flag_aliases_and_version_templates() {
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(
+        name = "app",
+        version = "1.2.3",
+        version_template = "{name} release {version}"
+    )]
+    struct App {
+        #[zora(alias = "colour", help = "Color mode")]
+        color: Option<String>,
+    }
+
+    let command = App::command();
+    let color = command
+        .flags()
+        .find(|flag| flag.name() == "color")
+        .expect("color flag");
+    assert_eq!(color.aliases(), ["colour"]);
+
+    let mut output = Vec::new();
+    command.render_version_to(&mut output).unwrap();
+    assert_eq!(String::from_utf8(output).unwrap(), "app release 1.2.3\n");
+}
+
+#[test]
 fn derived_tree_runs_after_attaching_actions() {
     let command = App::command()
         .configure_subcommand("serve", |command| command.action(|_| Ok(())))

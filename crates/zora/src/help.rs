@@ -609,7 +609,11 @@ impl Command {
     pub fn render_version_to(&self, writer: &mut dyn Write) -> io::Result<()> {
         if let Some(version) = &self.version {
             let name = self.bin_name.as_deref().unwrap_or(&self.name);
-            writeln!(writer, "{name} {version}")?;
+            writeln!(
+                writer,
+                "{}",
+                version_line(self.version_template.as_deref(), name, version)
+            )?;
         }
         Ok(())
     }
@@ -636,7 +640,15 @@ impl Command {
         {
             *first = bin_name.clone();
         }
-        writeln!(writer, "{} {version}", segments.join(" "))
+        writeln!(
+            writer,
+            "{}",
+            version_line(
+                target.version_template.as_deref(),
+                &segments.join(" "),
+                version
+            )
+        )
     }
 
     /// Returns the usage line for the command at `path`, including its
@@ -761,6 +773,15 @@ impl Command {
     }
 }
 
+fn version_line(template: Option<&str>, name: &str, version: &str) -> String {
+    match template {
+        Some(template) => template
+            .replace("{name}", name)
+            .replace("{version}", version),
+        None => format!("{name} {version}"),
+    }
+}
+
 fn write_flag_rows(
     writer: &mut dyn Write,
     flags: &[&Flag],
@@ -800,6 +821,12 @@ fn write_flag_rows(
                     description.push(' ');
                 }
                 description.push_str(&format!("[env: {env}]"));
+            }
+            if !flag.aliases.is_empty() {
+                if !description.is_empty() {
+                    description.push(' ');
+                }
+                description.push_str(&format!("[aliases: {}]", flag.aliases.join(", ")));
             }
             if !flag.possible_values.is_empty() {
                 if !description.is_empty() {

@@ -22,7 +22,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
   persistent post-run（叶 → 根）。
 - 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、对 CJK 友好的终端宽度折行。
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
-- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、环境变量回退、未知 flag 透传、前缀匹配、命令分组、command/flag annotations。
+- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、长 flag 别名、自定义 flag 取值占位符、环境变量回退、未知 flag 透传、前缀匹配、命令分组、command/flag annotations。
 - 可选 `async` handler，不绑定任何 runtime。
 - 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man/YAML/reStructuredText
   文档生成）与 `zora-cli`（项目脚手架）。
@@ -100,11 +100,13 @@ zora new my-app --builder
 zora new my-app --git
 zora new my-app --path ./services
 zora new my-app --description "部署助手" --author "Ada" --license MIT
+zora new my-app --dry-run
 ```
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
 `--description`、`--author`、`--license` 会写入 `Cargo.toml`，description
-同时作为应用的 about 文本；生成的项目依赖当前 zora 发布线。
+同时作为应用的 about 文本；`--dry-run` 只打印文件计划，不写入磁盘。
+生成的项目依赖当前 zora 发布线。
 
 ## Shell 补全
 
@@ -173,7 +175,9 @@ async fn main() -> zora::ExitCode {
 `#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
 `#[zora(value_delimiter = ',')]` 按分隔符拆分取值，
 `#[zora(deprecated = "...")]` 标记命令或 flag 为 deprecated，
-`#[zora(ignore_unknown_flags)]` 忽略未知 flag，
+`#[zora(alias = "...")]` 在结构体/枚举上添加命令别名，在字段上添加长 flag 别名，
+`#[zora(version_template = "...")]` 用 `{name}`、`{version}` 占位符自定义
+`--version` 输出，`#[zora(ignore_unknown_flags)]` 忽略未知 flag，
 `#[zora(error_prefix = "...")]` 为错误输出加前缀，
 `#[zora(annotation = "key=value")]` 附加命令或 flag 元数据，
 `#[zora(help_group = "...")]` 把 flag 放入由 `Command::flag_group` 声明的分组，
@@ -259,6 +263,8 @@ zora_doc::write_rest_tree_nested(&App::command(), "target/rest")?;
 ```rust
 Command::new("app")
     .bin_name("my-app")              // usage/version/补全中的显示名
+    .version("1.0.0")
+    .version_template("{name} v{version}") // 自定义 --version 输出
     .color_choice(zora::ColorChoice::Never)
     .term_width(100)                 // help 排版宽度
     .sort_commands(false)            // 保持声明顺序

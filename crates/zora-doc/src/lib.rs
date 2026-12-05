@@ -457,6 +457,9 @@ fn write_yaml_flags<'a>(out: &mut String, key: &str, flags: impl IntoIterator<It
     let _ = writeln!(out, "{key}:");
     for flag in flags {
         let _ = writeln!(out, "  - name: {}", yaml_quoted(flag.name()));
+        if !flag.aliases().is_empty() {
+            write_yaml_list(out, 4, "aliases", flag.aliases());
+        }
         if let Some(short) = flag.short_char() {
             write_yaml_field(out, 4, "shorthand", &short.to_string());
         }
@@ -1225,6 +1228,12 @@ fn flag_description(flag: &Flag) -> String {
     }
     if let Some(env) = flag.env_var() {
         push_detail(&mut description, &format!("[env: {env}]"));
+    }
+    if !flag.aliases().is_empty() {
+        push_detail(
+            &mut description,
+            &format!("[aliases: {}]", flag.aliases().join(", ")),
+        );
     }
     if !flag.possible_value_list().is_empty() {
         push_detail(
