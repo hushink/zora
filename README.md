@@ -206,37 +206,74 @@ zora does not depend on any async runtime; the caller drives the future.
 
 ## Derive macros
 
-`zora-derive` provides `ZoraParser` for root structs and `ZoraSubcommand` for
-subcommand enums. Fields map to flags, and `#[zora(positional)]` marks
-positional arguments. Doc comments become command `about`/`long_about` text and flag
-or positional help unless an explicit attribute overrides them;
-`#[zora(skip)]` excludes a field, `#[zora(hidden)]` hides a flag,
-`#[zora(value_name = "FILE")]` sets a flag value placeholder,
-`#[zora(env = "VAR")]` supplies an environment fallback,
-`#[zora(possible_values = "a,b")]` constrains flag or positional values,
-`#[zora(value_delimiter = ',')]` splits delimited values,
-`#[zora(deprecated = "...")]` marks commands or flags deprecated,
-`#[zora(alias = "...")]` adds a command alias on structs/enums or a long flag
-alias on fields, `#[zora(overrides_with = "...")]` makes a flag mutually
-overriding, `#[zora(require_equals)]` requires `--flag=<value>` for a flag,
-`#[zora(allow_hyphen_values)]` lets a positional accept hyphen-prefixed values,
-`#[zora(hide_default_value)]`, `#[zora(hide_env)]`,
-`#[zora(hide_possible_values)]`, and `#[zora(hide_aliases)]` hide flag details
-from human-readable help and docs,
-`#[zora(version_template = "...")]` customizes `--version`
-output with `{name}` and `{version}` placeholders,
-`#[zora(ignore_unknown_flags)]` drops unrecognized flags,
-`#[zora(error_prefix = "...")]` prefixes reported errors,
-`#[zora(annotation = "key=value")]` attaches command or flag metadata,
-`#[zora(help_group = "...")]` places a flag in a help group declared with
-`Command::flag_group`, and `#[zora(flatten)]` merges another `ZoraParser`
-struct's fields into the command. Actions can be bound directly with
-`#[zora(action = "path")]`;
-`#[zora(action_async = "path")]` and the async hook attributes
-(`pre_run_async`, `post_run_async`, `persistent_pre_run_async`,
-`persistent_post_run_async`) bind async handlers when zora's `async` feature is
-enabled. Field types without a built-in parser can supply
-`#[zora(value_parser = "zora::ValueParser::from_str::<T>()")]`.
+`zora-derive` provides two derives:
+
+- `ZoraParser` builds a command from a struct and its named fields.
+- `ZoraSubcommand` attaches each enum variant as a subcommand.
+
+Fields become flags by default; `#[zora(positional)]` makes a positional,
+`#[zora(subcommand)]` attaches a nested enum, and `#[zora(flatten)]` merges
+another `ZoraParser` struct. Doc comments become command `about`/`long_about`
+text and flag or positional help unless an explicit attribute overrides them.
+
+### Command attributes
+
+Apply these to a `ZoraParser` struct or a `ZoraSubcommand` variant.
+
+| Attribute | Effect |
+|---|---|
+| `name = "..."` | Overrides the command name (defaults to kebab-case). |
+| `about`, `long_about`, `before_help`, `after_help` | Set the corresponding help text sections. |
+| `version = "..."`, `version_template = "..."` | Set the version and the `--version` template (`{name}`, `{version}`). |
+| `bin_name = "..."` | Overrides the displayed binary name. |
+| `alias = "..."` | Adds a command alias; repeatable. |
+| `default_subcommand = "..."` | Runs this subcommand when none is provided. |
+| `hidden` | Hides the command from help. |
+| `deprecated = "..."` | Marks the command deprecated with a message. |
+| `disable_flag_parsing` | Treats every argument as a positional. |
+| `allow_unknown_flags` | Collects unknown flags as positional arguments. |
+| `ignore_unknown_flags` | Drops unknown flags. |
+| `normalize_flag_names` | Treats `_` and `-` as equivalent in long flag names. |
+| `allow_external_subcommands` | Captures unknown subcommands with their raw arguments. |
+| `traverse_children` | Keeps ancestor local flags available in subcommands. |
+| `error_prefix = "..."` | Prefixes errors reported by this command. |
+| `annotation = "key=value"` | Attaches metadata; repeatable. |
+| `action = "path"` | Binds a synchronous action. |
+| `action_async = "path"` | Binds an async action; requires the `async` feature. |
+| `persistent_pre_run_async`, `pre_run_async`, `post_run_async`, `persistent_post_run_async` | Bind async lifecycle hooks; require the `async` feature. |
+
+### Field attributes
+
+Apply these to named fields of a `ZoraParser` struct or a `ZoraSubcommand`
+variant.
+
+| Attribute | Applies to | Effect |
+|---|---|---|
+| `name = "..."` | Flag, positional | Overrides the generated name. |
+| `short = 'x'` | Flag | Adds a short flag. |
+| `alias = "..."` | Flag | Adds a long flag alias; repeatable. |
+| `value_name = "..."` | Flag | Sets the value placeholder. |
+| `help = "..."` | Flag, positional | Sets help text. |
+| `positional` | Field | Makes the field a positional instead of a flag. |
+| `global` | Flag | Declares a persistent flag inherited by subcommands. |
+| `required` | Flag, positional | Marks the value as required. |
+| `require_equals` | Flag | Requires `--flag=<value>` (or `-f=<value>` for short flags). |
+| `allow_hyphen_values` | Positional | Accepts `-`/`--` prefixed values. |
+| `default = "..."` | Flag | Sets the default value. |
+| `default_missing = "..."` | Flag | Sets the fallback for an optional value. |
+| `env = "..."` | Flag | Adds an environment-variable fallback. |
+| `value_delimiter = ','` | Flag | Splits delimited values. |
+| `value_parser = "expr"` | Flag | Supplies a parser for types without a built-in one. |
+| `possible_values = "a,b"` | Flag, positional | Constrains accepted values. |
+| `overrides_with = "..."` | Flag | Last-one-wins with the named flags; accepts a comma-separated list. |
+| `hidden` | Flag | Hides the flag from help. |
+| `deprecated = "..."` | Flag | Marks the flag deprecated with a message. |
+| `help_group = "..."` | Flag | Places the flag in a group declared with `Command::flag_group`. |
+| `hide_default_value`, `hide_env`, `hide_possible_values`, `hide_aliases` | Flag | Hides the corresponding detail from human-readable help and docs. |
+| `annotation = "key=value"` | Flag | Attaches metadata; repeatable. |
+| `subcommand` | Field | Attaches a `ZoraSubcommand` enum; `Option`, `Vec`, and plain types are supported. |
+| `flatten` | Field | Merges another `ZoraParser` struct; cannot be combined with other field attributes. |
+| `skip` | Field | Excludes the field from the command tree. |
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};

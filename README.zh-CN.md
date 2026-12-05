@@ -182,32 +182,73 @@ async fn main() -> zora::ExitCode {
 
 ## Derive 宏
 
-`zora-derive` 提供 `ZoraParser`（根结构体）与 `ZoraSubcommand`（子命令枚举）。
-字段映射为 flag，`#[zora(positional)]` 标记位置参数。文档注释自动成为命令的
-`about`/`long_about` 与 flag/位置参数 help（显式属性优先）；`#[zora(skip)]` 排除字段，
-`#[zora(hidden)]` 隐藏 flag，`#[zora(value_name = "FILE")]` 设置 flag 取值占位符，
-`#[zora(env = "VAR")]` 提供环境变量回退，
-`#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
-`#[zora(value_delimiter = ',')]` 按分隔符拆分取值，
-`#[zora(deprecated = "...")]` 标记命令或 flag 为 deprecated，
-`#[zora(alias = "...")]` 在结构体/枚举上添加命令别名，在字段上添加长 flag 别名，
-`#[zora(overrides_with = "...")]` 声明互斥且最后出现者生效的 flag，
-`#[zora(require_equals)]` 要求 flag 使用 `--flag=<value>` 形式，
-`#[zora(allow_hyphen_values)]` 允许位置参数接受以 `-` 开头的值，
-`#[zora(hide_default_value)]`、`#[zora(hide_env)]`、
-`#[zora(hide_possible_values)]`、`#[zora(hide_aliases)]` 可从人类可读的
-help 与文档中隐藏 flag 细节，
-`#[zora(version_template = "...")]` 用 `{name}`、`{version}` 占位符自定义
-`--version` 输出，`#[zora(ignore_unknown_flags)]` 忽略未知 flag，
-`#[zora(error_prefix = "...")]` 为错误输出加前缀，
-`#[zora(annotation = "key=value")]` 附加命令或 flag 元数据，
-`#[zora(help_group = "...")]` 把 flag 放入由 `Command::flag_group` 声明的分组，
-`#[zora(flatten)]` 合并另一个 `ZoraParser` 结构体的字段，
-`#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
-`#[zora(action_async = "path")]` 与异步钩子属性（`pre_run_async`、
-`post_run_async`、`persistent_pre_run_async`、`persistent_post_run_async`）
-可绑定异步 handler。没有内建解析器的字段类型可用
-`#[zora(value_parser = "zora::ValueParser::from_str::<T>()")]` 指定解析表达式。
+`zora-derive` 提供两个派生宏：
+
+- `ZoraParser`：从结构体及其命名字段构建命令。
+- `ZoraSubcommand`：把枚举的每个变体挂载为子命令。
+
+字段默认映射为 flag；`#[zora(positional)]` 将字段变为位置参数，
+`#[zora(subcommand)]` 挂载嵌套枚举，`#[zora(flatten)]` 合并另一个
+`ZoraParser` 结构体的字段。文档注释会自动成为命令的 `about`/`long_about`
+以及 flag/位置参数的 help，显式属性优先。
+
+### 命令属性
+
+适用于 `ZoraParser` 结构体或 `ZoraSubcommand` 变体。
+
+| 属性 | 作用 |
+|---|---|
+| `name = "..."` | 覆盖命令名（默认使用 kebab-case）。 |
+| `about`、`long_about`、`before_help`、`after_help` | 设置对应的帮助文本部分。 |
+| `version = "..."`、`version_template = "..."` | 设置版本号与 `--version` 模板（`{name}`、`{version}`）。 |
+| `bin_name = "..."` | 覆盖显示的二进制名称。 |
+| `alias = "..."` | 添加命令别名；可重复。 |
+| `default_subcommand = "..."` | 未提供子命令时运行的默认子命令。 |
+| `hidden` | 在帮助中隐藏命令。 |
+| `deprecated = "..."` | 将命令标记为 deprecated 并显示消息。 |
+| `disable_flag_parsing` | 把所有参数都当作位置参数。 |
+| `allow_unknown_flags` | 将未知 flag 收集为位置参数。 |
+| `ignore_unknown_flags` | 丢弃未知 flag。 |
+| `normalize_flag_names` | 长 flag 名中的 `_` 与 `-` 等价。 |
+| `allow_external_subcommands` | 捕获未知子命令及其原始参数。 |
+| `traverse_children` | 进入子命令后仍保留祖先的本地 flag。 |
+| `error_prefix = "..."` | 为该命令报告的错误添加前缀。 |
+| `annotation = "key=value"` | 附加元数据；可重复。 |
+| `action = "path"` | 绑定同步 action。 |
+| `action_async = "path"` | 绑定异步 action；需要 `async` feature。 |
+| `persistent_pre_run_async`、`pre_run_async`、`post_run_async`、`persistent_post_run_async` | 绑定异步生命周期钩子；需要 `async` feature。 |
+
+### 字段属性
+
+适用于 `ZoraParser` 结构体或 `ZoraSubcommand` 变体的命名字段。
+
+| 属性 | 适用位置 | 作用 |
+|---|---|---|
+| `name = "..."` | Flag、位置参数 | 覆盖自动生成的名称。 |
+| `short = 'x'` | Flag | 添加短 flag。 |
+| `alias = "..."` | Flag | 添加长 flag 别名；可重复。 |
+| `value_name = "..."` | Flag | 设置取值占位符。 |
+| `help = "..."` | Flag、位置参数 | 设置 help 文本。 |
+| `positional` | 字段 | 将字段作为位置参数而非 flag。 |
+| `global` | Flag | 声明为向子命令继承的 persistent flag。 |
+| `required` | Flag、位置参数 | 标记为必填。 |
+| `require_equals` | Flag | 要求 `--flag=<value>`（短 flag 为 `-f=<value>`）。 |
+| `allow_hyphen_values` | 位置参数 | 接受以 `-`/`--` 开头的值。 |
+| `default = "..."` | Flag | 设置默认值。 |
+| `default_missing = "..."` | Flag | 设置可选值的缺失回退值。 |
+| `env = "..."` | Flag | 添加环境变量回退。 |
+| `value_delimiter = ','` | Flag | 按分隔符拆分取值。 |
+| `value_parser = "expr"` | Flag | 为无内建解析器的类型提供解析表达式。 |
+| `possible_values = "a,b"` | Flag、位置参数 | 限制允许的取值。 |
+| `overrides_with = "..."` | Flag | 声明互斥且最后出现者生效；支持逗号分隔多个目标。 |
+| `hidden` | Flag | 在帮助中隐藏 flag。 |
+| `deprecated = "..."` | Flag | 将 flag 标记为 deprecated 并显示消息。 |
+| `help_group = "..."` | Flag | 放入由 `Command::flag_group` 声明的帮助分组。 |
+| `hide_default_value`、`hide_env`、`hide_possible_values`、`hide_aliases` | Flag | 在人类可读帮助与文档中隐藏对应细节。 |
+| `annotation = "key=value"` | Flag | 附加元数据；可重复。 |
+| `subcommand` | 字段 | 挂载 `ZoraSubcommand` 枚举；支持 `Option`、`Vec` 与普通类型。 |
+| `flatten` | 字段 | 合并另一个 `ZoraParser` 结构体；不能与其他字段属性组合。 |
+| `skip` | 字段 | 从命令树中排除该字段。 |
 
 ```rust
 use zora_derive::{ZoraParser, ZoraSubcommand};
