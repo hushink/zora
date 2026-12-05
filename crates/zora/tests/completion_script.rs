@@ -1,5 +1,51 @@
 use zora::{Command, Parsed, Shell};
 
+fn script(command: &Command, shell: Shell) -> String {
+    let mut output = Vec::new();
+    command
+        .render_completion_script_to(shell, false, &mut output)
+        .unwrap();
+    String::from_utf8(output).unwrap()
+}
+
+#[test]
+fn bash_script_handles_completion_directives() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    let script = script(&command, Shell::Bash);
+
+    assert!(script.contains("compopt -o nospace"), "{script}");
+    assert!(script.contains("compopt -o nosort"), "{script}");
+    assert!(script.contains("compopt +o default"), "{script}");
+    assert!(script.contains("compopt -o default"), "{script}");
+    assert!(script.contains(":error"), "{script}");
+}
+
+#[test]
+fn zsh_script_handles_completion_directives() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    let script = script(&command, Shell::Zsh);
+
+    assert!(script.contains("-S ''"), "{script}");
+    assert!(script.contains("-V "), "{script}");
+    assert!(script.contains("-d descriptions"), "{script}");
+    assert!(script.contains(":error"), "{script}");
+}
+
+#[test]
+fn fish_and_powershell_scripts_report_errors_and_keep_descriptions() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    let fish = script(&command, Shell::Fish);
+    assert!(fish.contains(":error"), "{fish}");
+    assert!(fish.contains("printf '%s\\n' $line"), "{fish}");
+
+    let powershell = script(&command, Shell::PowerShell);
+    assert!(powershell.contains(":error "), "{powershell}");
+    assert!(powershell.contains("Write-Error"), "{powershell}");
+}
+
 #[test]
 fn renders_completion_scripts_for_all_shells() {
     let command = Command::new("app").action(|_| Ok(()));

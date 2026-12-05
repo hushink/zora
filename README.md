@@ -114,7 +114,9 @@ Command::new("app").subcommand(
 
 Callbacks can inspect best-effort flag state parsed before the partial token
 with `ctx.flag_value`, `ctx.flag_values`, and `ctx.flag_present`. Static
-possible values are completed for a pending flag and after `--flag=`.
+possible values are completed for a pending flag and after `--flag=`. The
+generated scripts apply `Directive` values where the target shell supports
+them.
 
 ## Async handlers
 
@@ -236,7 +238,6 @@ Markdown and man pages, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
 Criterion benchmarks cover parsing and help rendering (`cargo bench -p zora`).
-Planned next steps: shell-specific completion directive handling.
 
 ## License
 

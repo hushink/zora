@@ -106,7 +106,7 @@ Command::new("app").subcommand(
 
 回调可通过 `ctx.flag_value`、`ctx.flag_values` 与 `ctx.flag_present` 读取 partial
 之前已解析的 flag 状态（尽力而为）。待填值 flag 以及 `--flag=` 之后的静态候选值
-也会自动补全。
+也会自动补全。生成的脚本会在目标 shell 支持时应用 `Directive`。
 
 ## Async
 
@@ -222,7 +222,6 @@ Command::new("app")
 `zora-cli` 负责项目脚手架。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。
-后续工作：各 shell 补全脚本对 Directive 的处理。
 
 ## 许可证
 

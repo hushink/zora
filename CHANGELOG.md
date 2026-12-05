@@ -78,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CompletionCtx::flag_value`, `flag_values`, and `flag_present`.
 - Completion fills static possible values for a pending flag and after
   `--flag=`.
+- Generated completion scripts apply directives where the shell supports them:
+  bash handles `default`, `nofilecomp`, `nospace`, `keeporder`, and `error`;
+  zsh, fish, and PowerShell handle descriptions, ordering, and error reporting.
 - Did-you-mean suggestions (configurable/disableable), `SuggestFor`,
   deprecated commands/flags, hidden commands, aliases, and prefix matching.
 - Flag constraints: `required`, `required_together`, `one_required`, and

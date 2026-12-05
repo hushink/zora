@@ -244,6 +244,11 @@ const BASH_SCRIPT: &str = r#"_ZORA_FUNC_() {
     out=$(command "_ZORA_BIN_" __complete "${args[@]}" 2>/dev/null)
     while IFS= read -r line; do
         case "$line" in
+            ':nospace') compopt -o nospace ;;
+            ':keeporder') compopt -o nosort ;;
+            ':nofilecomp') compopt +o default ;;
+            ':default') compopt -o default ;;
+            ':error '*) printf '%s\n' "${line#:error }" >&2 ;;
             :*) ;;
             *) candidates+=("${line%%$'\t'*}") ;;
         esac
@@ -254,17 +259,32 @@ complete -F _ZORA_FUNC_ _ZORA_BIN_
 "#;
 
 const ZSH_SCRIPT: &str = r#"_ZORA_FUNC_() {
-    local -a args candidates
-    local out line
+    local -a args values descriptions
+    local out line value
+    local nospace=0 keeporder=0
     args=("${words[@]:1:CURRENT-2}" "${words[CURRENT]}")
     out=$("_ZORA_BIN_" __complete "${args[@]}" 2>/dev/null)
     while IFS= read -r line; do
         case "$line" in
+            ':nospace') nospace=1 ;;
+            ':keeporder') keeporder=1 ;;
+            ':error '*) print -u2 -- "${line#:error }" ;;
             :*) ;;
-            *) candidates+=("${line%%$'\t'*}") ;;
+            *)
+                value="${line%%$'\t'*}"
+                values+=("$value")
+                if [[ "$line" == *$'\t'* ]]; then
+                    descriptions+=("${line#*$'\t'}")
+                else
+                    descriptions+=("")
+                fi
+                ;;
         esac
     done <<< "$out"
-    compadd -- "${candidates[@]}"
+    local -a compadd_args
+    (( nospace )) && compadd_args+=(-S '')
+    (( keeporder )) && compadd_args+=(-V _zora_values)
+    compadd "${compadd_args[@]}" -d descriptions -- "${values[@]}"
 }
 compdef _ZORA_FUNC_ _ZORA_BIN_
 "#;
@@ -274,10 +294,14 @@ const FISH_SCRIPT: &str = r#"function _ZORA_FUNC_
     set -l current (commandline -ct)
     set -l args $tokens[2..-1] $current
     for line in ("_ZORA_BIN_" __complete $args 2>/dev/null)
+        if string match -q ':error *' -- $line
+            echo (string replace -r '^:error ' '' -- $line) >&2
+            continue
+        end
         if string match -q ':*' -- $line
             continue
         end
-        printf '%s\n' (string split -m1 \t -- $line)[1]
+        printf '%s\n' $line
     end
 end
 complete -c _ZORA_BIN_ -f -a '(_ZORA_FUNC_)'
@@ -288,6 +312,10 @@ const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandNa
     $elements = $commandAst.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.ToString() }
     $out = & '_ZORA_BIN_' __complete @elements $wordToComplete 2>$null
     foreach ($line in $out) {
+        if ($line.StartsWith(':error ')) {
+            Write-Error ($line.Substring(7))
+            continue
+        }
         if ($line.StartsWith(':')) { continue }
         $parts = $line -split "`t", 2
         $description = _ZORA_DESC_
