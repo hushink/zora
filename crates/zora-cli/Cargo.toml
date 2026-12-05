@@ -15,7 +15,7 @@ name = "zora"
 path = "src/main.rs"
 
 [dependencies]
-zora = { path = "../zora", version = "0.2.9" }
+zora = { path = "../zora", version = "0.2.10" }
 
 [dev-dependencies]
 tempfile = "3"
