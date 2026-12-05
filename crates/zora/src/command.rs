@@ -552,17 +552,17 @@ impl Command {
     /// command, the target's pre-run hook, its action, its post-run hook, and
     /// then the persistent post-run hooks back to the root command.
     pub fn execute(&self, invocation: Invocation) -> std::result::Result<ExitCode, Error> {
-        let stderr = std::io::stderr();
-        let mut err = stderr.lock();
-        self.execute_with_io(invocation, &mut err)
+        let io = crate::context::Io::process();
+        self.execute_with_io(invocation, &io)
     }
 
     pub(crate) fn execute_with_io(
         &self,
         invocation: Invocation,
-        err: &mut dyn Write,
+        io: &crate::context::Io,
     ) -> std::result::Result<ExitCode, Error> {
         for warning in invocation.warnings() {
+            let mut err = io.err();
             let _ = writeln!(err, "{warning}");
         }
 
@@ -577,10 +577,11 @@ impl Command {
             )));
         }
 
-        let context = Ctx {
-            path: invocation.path(),
-            matches: invocation.matches(),
+        let Some(target) = commands.last().copied() else {
+            return Err(Error::Usage(UsageError::new("unknown command path")));
         };
+
+        let context = Ctx::new(invocation.path(), invocation.matches(), io);
 
         for command in &commands {
             if let Some(hook) = &command.persistent_pre_run {
@@ -588,9 +589,6 @@ impl Command {
             }
         }
 
-        let Some(target) = commands.last() else {
-            return Err(Error::Usage(UsageError::new("unknown command path")));
-        };
         if let Some(hook) = &target.pre_run {
             hook(&context)?;
         }

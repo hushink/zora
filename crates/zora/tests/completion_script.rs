@@ -1,3 +1,6 @@
+mod common;
+
+use common::SharedBuffer;
 use zora::{Command, Parsed, Shell};
 
 fn script(command: &Command, shell: Shell) -> String {
@@ -130,13 +133,13 @@ fn completion_subcommand_rejects_unknown_shell() {
 fn run_with_io_writes_completion_script() {
     let command = Command::new("app").action(|_| Ok(()));
 
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = command.run_with_io(["app", "completion", "bash"], &mut out, &mut err);
+    let out = SharedBuffer::default();
+    let err = SharedBuffer::default();
+    let code = command.run_with_io(["app", "completion", "bash"], out.clone(), err.clone());
 
     assert_eq!(code, zora::ExitCode::SUCCESS);
-    assert!(String::from_utf8(out).unwrap().contains("__complete"));
-    assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+    assert!(out.contents().contains("__complete"));
+    assert!(err.is_empty(), "{}", err.contents());
 }
 
 #[test]
@@ -151,16 +154,15 @@ fn completion_help_is_available() {
         other => panic!("expected completion help, got {other:?}"),
     }
 
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = command.run_with_io(["app", "completion", "--help"], &mut out, &mut err);
+    let out = SharedBuffer::default();
+    let err = SharedBuffer::default();
+    let code = command.run_with_io(["app", "completion", "--help"], out.clone(), err.clone());
 
     assert_eq!(code, zora::ExitCode::SUCCESS);
     assert!(
-        String::from_utf8(out)
-            .unwrap()
-            .contains("completion <shell>"),
-        "{err:?}"
+        out.contents().contains("completion <shell>"),
+        "{:?}",
+        err.contents()
     );
 }
 

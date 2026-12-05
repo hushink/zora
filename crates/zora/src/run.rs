@@ -1,6 +1,7 @@
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 
+use crate::context::Io;
 use crate::{Command, Error, ExitCode, Parsed};
 
 /// The result of running a command without performing I/O.
@@ -41,10 +42,10 @@ impl Command {
         I: IntoIterator<Item = S>,
         S: Into<OsString>,
     {
+        let io = Io::empty();
         match self.try_parse_from(args)? {
             Parsed::Run(invocation) => {
-                let mut sink = std::io::sink();
-                let _ = self.execute_with_io(invocation, &mut sink)?;
+                let _ = self.execute_with_io(invocation, &io)?;
                 Ok(Outcome::Success)
             }
             Parsed::Help { path } => Ok(Outcome::Help { path }),
@@ -64,68 +65,109 @@ impl Command {
 
     /// Parses, executes, and renders output to the provided writers.
     ///
-    /// Errors are printed to `err` and converted into an exit code.
-    pub fn run_with_io<I, S>(&self, args: I, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode
+    /// Errors are printed to `err` and converted into an exit code. The action
+    /// sees an empty standard input; use [`Command::run_with_io_and_input`] to
+    /// supply input.
+    pub fn run_with_io<I, S, W, E>(&self, args: I, out: W, err: E) -> ExitCode
     where
         I: IntoIterator<Item = S>,
         S: Into<OsString>,
+        W: Write + Send + 'static,
+        E: Write + Send + 'static,
     {
-        match self.try_parse_from(args) {
-            Ok(Parsed::Run(invocation)) => match self.execute_with_io(invocation, err) {
-                Ok(_) => ExitCode::SUCCESS,
-                Err(error) => report_error(self, error, err),
-            },
-            Ok(Parsed::Help { path }) => {
-                let _ = self.render_help_for_path(&path, out);
-                ExitCode::SUCCESS
-            }
-            Ok(Parsed::Version) => {
-                let _ = self.render_version_to(out);
-                ExitCode::SUCCESS
-            }
-            Ok(Parsed::VersionForPath { path }) => {
-                let _ = self.render_version_for_path(&path, out);
-                ExitCode::SUCCESS
-            }
-            Ok(Parsed::Complete(result)) => {
-                let _ = result.render_to(out);
-                ExitCode::SUCCESS
-            }
-            Ok(Parsed::CompletionScript {
-                shell,
-                no_descriptions,
-            }) => {
-                let _ = self.render_completion_script_to(shell, no_descriptions, out);
-                ExitCode::SUCCESS
-            }
-            Ok(Parsed::CompletionHelp) => {
-                let _ = self.render_completion_help_to(out);
-                ExitCode::SUCCESS
-            }
-            Err(error) => report_error(self, error, err),
-        }
+        self.run_with_io_and_input(args, std::io::empty(), out, err)
     }
 
-    /// Parses and executes a command, writing to stdout and stderr.
+    /// Parses, executes, and renders output to the provided streams.
+    ///
+    /// Errors are printed to `err` and converted into an exit code.
+    pub fn run_with_io_and_input<I, S, R, W, E>(
+        &self,
+        args: I,
+        input: R,
+        out: W,
+        err: E,
+    ) -> ExitCode
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<OsString>,
+        R: Read + Send + 'static,
+        W: Write + Send + 'static,
+        E: Write + Send + 'static,
+    {
+        let io = Io::new(input, out, err);
+        self.run_with_io_object(args, &io)
+    }
+
+    /// Parses and executes a command, reading stdin and writing to stdout and
+    /// stderr.
     pub fn run_from<I, S>(&self, args: I) -> ExitCode
     where
         I: IntoIterator<Item = S>,
         S: Into<OsString>,
     {
-        let stdout = std::io::stdout();
-        let stderr = std::io::stderr();
-        let mut out = stdout.lock();
-        let mut err = stderr.lock();
-        self.run_with_io(args, &mut out, &mut err)
+        let io = Io::process();
+        self.run_with_io_object(args, &io)
     }
 
     /// Parses and executes a command using the process arguments.
     pub fn run(&self) -> ExitCode {
         self.run_from(std::env::args_os())
     }
+
+    fn run_with_io_object<I, S>(&self, args: I, io: &Io) -> ExitCode
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<OsString>,
+    {
+        match self.try_parse_from(args) {
+            Ok(Parsed::Run(invocation)) => match self.execute_with_io(invocation, io) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(error) => report_error(self, error, &mut **io.err()),
+            },
+            Ok(Parsed::Help { path }) => {
+                let mut out = io.out();
+                let _ = self.render_help_for_path(&path, &mut **out);
+                ExitCode::SUCCESS
+            }
+            Ok(Parsed::Version) => {
+                let mut out = io.out();
+                let _ = self.render_version_to(&mut **out);
+                ExitCode::SUCCESS
+            }
+            Ok(Parsed::VersionForPath { path }) => {
+                let mut out = io.out();
+                let _ = self.render_version_for_path(&path, &mut **out);
+                ExitCode::SUCCESS
+            }
+            Ok(Parsed::Complete(result)) => {
+                let mut out = io.out();
+                let _ = result.render_to(&mut **out);
+                ExitCode::SUCCESS
+            }
+            Ok(Parsed::CompletionScript {
+                shell,
+                no_descriptions,
+            }) => {
+                let mut out = io.out();
+                let _ = self.render_completion_script_to(shell, no_descriptions, &mut **out);
+                ExitCode::SUCCESS
+            }
+            Ok(Parsed::CompletionHelp) => {
+                let mut out = io.out();
+                let _ = self.render_completion_help_to(&mut **out);
+                ExitCode::SUCCESS
+            }
+            Err(error) => report_error(self, error, &mut **io.err()),
+        }
+    }
 }
 
-pub(crate) fn report_error(command: &Command, error: Error, err: &mut dyn Write) -> ExitCode {
+pub(crate) fn report_error(
+    command: &Command,
+    error: Error,
+    err: &mut (dyn Write + Send),
+) -> ExitCode {
     if command.silence_errors {
         return error.exit_code();
     }
