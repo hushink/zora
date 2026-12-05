@@ -256,6 +256,8 @@ Command::new("app")
     .sort_commands(false)            // keep declaration order
     .sort_flags(true)                // alphabetical flags
     .default_subcommand("serve")     // run when invoked without arguments
+    .help_renderer(MyHelpRenderer)   // custom HelpRenderer
+    .usage_renderer(MyUsageRenderer) // custom usage line for errors
     .before_help("Custom header")    // raw text before help sections
     .after_help("Custom footer")     // raw text after help sections
     .disable_help_flag()

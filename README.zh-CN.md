@@ -237,6 +237,8 @@ Command::new("app")
     .sort_commands(false)            // 保持声明顺序
     .sort_flags(true)                // flag 字母序
     .default_subcommand("serve")     // 无参数时运行
+    .help_renderer(MyHelpRenderer)   // 自定义 HelpRenderer
+    .usage_renderer(MyUsageRenderer) // 自定义错误 usage
     .before_help("自定义页眉")        // help 段落前的原始文本
     .after_help("自定义页脚")         // help 段落后的原始文本
     .disable_help_flag()

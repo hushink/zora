@@ -51,6 +51,35 @@ impl HelpRenderer for DefaultHelpRenderer {
     }
 }
 
+/// Renders the usage line shown after a usage or build error.
+pub trait UsageRenderer {
+    /// Renders usage for `command` at the optional command path.
+    fn render_usage(
+        &self,
+        command: &Command,
+        path: Option<&[String]>,
+        writer: &mut dyn Write,
+    ) -> io::Result<()>;
+}
+
+/// The default usage renderer.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DefaultUsageRenderer;
+
+impl UsageRenderer for DefaultUsageRenderer {
+    fn render_usage(
+        &self,
+        command: &Command,
+        path: Option<&[String]>,
+        writer: &mut dyn Write,
+    ) -> io::Result<()> {
+        let usage = path
+            .and_then(|path| command.usage_for_path_line(path))
+            .unwrap_or_else(|| command.usage_line());
+        writeln!(writer, "{usage}")
+    }
+}
+
 impl Command {
     /// Renders help with a custom renderer to `writer`.
     pub fn render_help_with(
@@ -165,7 +194,10 @@ impl Command {
     /// Renders help for this command to `writer`.
     pub fn render_help_to(&self, writer: &mut dyn Write) -> io::Result<()> {
         let prefix = self.bin_name.clone().unwrap_or_else(|| self.name.clone());
-        self.render_help_inner(&prefix, &[], writer)
+        match &self.help_renderer {
+            Some(renderer) => renderer.render(self, &prefix, &[], writer),
+            None => DefaultHelpRenderer.render(self, &prefix, &[], writer),
+        }
     }
 
     /// Renders help for the command at `path` to `writer`.
@@ -189,7 +221,34 @@ impl Command {
             *first = bin_name.clone();
         }
         let prefix = segments.join(" ");
-        target.render_help_inner(&prefix, &inherited, writer)
+        let renderer = commands
+            .iter()
+            .rev()
+            .find_map(|command| command.help_renderer.as_deref());
+        match renderer {
+            Some(renderer) => renderer.render(target, &prefix, &inherited, writer),
+            None => DefaultHelpRenderer.render(target, &prefix, &inherited, writer),
+        }
+    }
+
+    pub(crate) fn render_error_usage_to(
+        &self,
+        path: Option<&[String]>,
+        writer: &mut (dyn Write + Send),
+    ) -> io::Result<()> {
+        let renderer = path
+            .and_then(|path| self.command_path(path))
+            .and_then(|commands| {
+                commands
+                    .iter()
+                    .rev()
+                    .find_map(|command| command.usage_renderer.as_deref())
+            })
+            .or(self.usage_renderer.as_deref());
+        match renderer {
+            Some(renderer) => renderer.render_usage(self, path, writer),
+            None => DefaultUsageRenderer.render_usage(self, path, writer),
+        }
     }
 
     fn render_help_inner(

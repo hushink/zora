@@ -59,7 +59,9 @@ pub use error::{BuildError, Error, RuntimeError, UsageError};
 pub use exit::ExitCode;
 pub use flag::Flag;
 pub use group::Group;
-pub use help::{DefaultHelpRenderer, HelpRenderer, HelpSection};
+pub use help::{
+    DefaultHelpRenderer, DefaultUsageRenderer, HelpRenderer, HelpSection, UsageRenderer,
+};
 pub use matches::{Invocation, Matches, TypeMismatch, ValueSource};
 pub use parse::Parsed;
 pub use positional::{NumArgs, Positional};
