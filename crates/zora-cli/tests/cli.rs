@@ -198,6 +198,53 @@ fn dry_run_lists_files_without_creating_the_project() {
 }
 
 #[test]
+fn adds_command_to_generated_project() {
+    let directory = tempdir().unwrap();
+    let created = zora()
+        .current_dir(directory.path())
+        .args(["new", "demo-app"])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", stderr(&created));
+
+    let output = zora()
+        .current_dir(directory.path().join("demo-app"))
+        .args(["add", "deploy", "--about", "Deploy application"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let main = fs::read_to_string(directory.path().join("demo-app/src/main.rs")).unwrap();
+    assert!(main.contains("zora::Command::new(\"deploy\")"), "{main}");
+    assert!(main.contains(".about(\"Deploy application\")"), "{main}");
+}
+
+#[test]
+fn add_reports_missing_project() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["add", "deploy"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("src/main.rs not found"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn help_lists_add_command() {
+    let output = zora().output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("add"), "{}", stdout(&output));
+}
+
+#[test]
 fn help_lists_dry_run_flag() {
     let output = zora().args(["help", "new"]).output().unwrap();
 

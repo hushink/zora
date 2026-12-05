@@ -101,12 +101,18 @@ zora new my-app --git
 zora new my-app --path ./services
 zora new my-app --description "部署助手" --author "Ada" --license MIT
 zora new my-app --dry-run
+zora add deploy
+zora add deploy --about "部署应用"
 ```
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
 `--description`、`--author`、`--license` 会写入 `Cargo.toml`，description
 同时作为应用的 about 文本；`--dry-run` 只打印文件计划，不写入磁盘。
 生成的项目依赖当前 zora 发布线。
+
+在生成的项目内运行 `zora add <name>` 可追加根级子命令。命令会插入到
+`src/main.rs` 的 `// zora:add-commands` 标记处；暂不支持 `parent:child`
+形式的嵌套路径。
 
 ## Shell 补全
 
@@ -303,7 +309,7 @@ flag 约束组（`required_together`、`one_required`、`mutually_exclusive`）
 
 工作区严格 TDD。`zora` 覆盖解析、校验、help、补全、钩子、async 执行与配置；
 `zora-doc` 生成 Markdown/man/YAML/reStructuredText 文档；`zora-derive` 把结构体与枚举映射为命令树；
-`zora-cli` 负责项目脚手架。
+`zora-cli` 负责项目脚手架与添加命令。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。
 依赖许可证、安全公告与来源通过 `cargo deny check` 检查（配置见 `deny.toml`），
