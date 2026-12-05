@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5](https://github.com/hushink/zora/compare/zora-v0.2.4...zora-v0.2.5) - 2026-12-05
+
+### Other
+
+- *(deps)* bump the cargo group across 1 directory with 2 updates
+
 ## [0.2.4](https://github.com/hushink/zora/compare/zora-v0.2.3...zora-v0.2.4) - 2026-12-05
 
 ### Other
