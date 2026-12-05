@@ -1,6 +1,6 @@
 # zora 用户指南
 
-本指南按任务介绍 zora。简短概览见 [README.zh-CN.md](README.zh-CN.md)，API
+本指南按任务介绍 zora。简短概览见 [README.zh-CN.md](https://github.com/hushink/zora/blob/main/README.zh-CN.md)，API
 细节可用 `cargo doc --open -p zora` 查看。
 
 ## 安装
@@ -111,8 +111,10 @@ Flag::new("config", ValueParser::path())
 - `.possible_values(["auto", "never"])`：限制取值。
 - `.required()`：必填。
 - `.default_missing_value("auto")`：`--color[=WHEN]` 形式。
-- `.require_equals()`：要求 `--flag=<value>`。
-- `.overrides_with("other")`：互斥且最后出现者生效。
+- `.require_equals()`：要求 `--flag=<value>`；短 flag 使用 `-f=<value>`，
+  有默认缺失值时仍可单独使用。
+- `.overrides_with("other")`：互斥且最后出现者生效。支持长别名、在组内传递，
+  且覆盖必填 flag 的 flag 出现时即视为满足该必填约束。
 - `.hide_default_value()`、`.hide_env()`、`.hide_possible_values()`、
   `.hide_aliases()`：隐藏人类可读输出中的细节。
 - `.deprecated("use --new")`、`.hidden()`：生命周期元数据。
@@ -130,6 +132,10 @@ Command::new("app")
 ```
 
 约束组接受规范 flag 名或长别名，并在默认值与环境变量回退之后检查。
+
+在命令上调用 `.enable_flag_normalization()` 可让长 flag 名和别名中的 `_` 与
+`-` 等价。规范化作用于解析、约束组、override 声明和补全；规范化后会发生
+命名冲突的 flag 声明会被 `validate()` 拒绝。
 
 ## 位置参数
 
@@ -161,6 +167,11 @@ Command::new("app")
 - `enable_prefix_matching` 接受唯一前缀，如 `sta` 匹配 `status`。
 - `enable_case_insensitive` 让子命令名和别名不区分 ASCII 大小写。
 - `group` / `in_group` 按标题显示子命令。
+- `allow_external_subcommands` 会捕获未知子命令名及其后全部原始参数，可通过
+  `Matches::external_subcommand()` 读取；已知子命令仍然优先。未启用时未知
+  子命令会报错。
+- `traverse_children` 让进入子命令后仍可使用祖先命令的本地 flag；持久 flag
+  无论是否启用都始终继承。
 
 ## Help 与错误
 
@@ -253,9 +264,11 @@ zora add deploy
 zora add deploy:status
 ```
 
-`--license MIT` 与 `--license Apache-2.0` 会生成 `LICENSE` 文件；其他 SPDX
-标识只写入 `Cargo.toml`。`zora add` 会把命令插入生成项目的
-`// zora:add-commands` 标记处，支持任意 `parent:child:leaf` 深度。
+`--license` 支持 `MIT`、`Apache-2.0`、`BSD-2-Clause`、`BSD-3-Clause`、
+`ISC`、`Unlicense` 与 `Zlib`，并生成对应的 `LICENSE` 文件；不支持的 SPDX
+标识会被拒绝。`zora add` 会把命令插入生成项目的 `// zora:add-commands`
+标记处，支持任意 `parent:child:leaf` 深度，拒绝父命令不存在的路径，并能从
+`Command::new` 调用和 `#[derive(ZoraSubcommand)]` 变体中检测重复命令。
 
 ## 测试命令
 

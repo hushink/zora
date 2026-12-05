@@ -1,7 +1,7 @@
 # zora user guide
 
 This guide is a task-oriented walkthrough of zora. For a shorter overview, see
-[README.md](README.md). For API details, use `cargo doc --open -p zora`.
+[README.md](https://github.com/hushink/zora/blob/main/README.md). For API details, use `cargo doc --open -p zora`.
 
 ## Installation
 
@@ -111,8 +111,11 @@ Useful flag options:
 - `.possible_values(["auto", "never"])` for constrained values.
 - `.required()` for required flags.
 - `.default_missing_value("auto")` for optional values such as `--color[=WHEN]`.
-- `.require_equals()` to require `--flag=<value>`.
-- `.overrides_with("other")` for mutual last-one-wins behavior.
+- `.require_equals()` to require `--flag=<value>`; short flags use
+  `-f=<value>`, and a default missing value may still be used alone.
+- `.overrides_with("other")` for mutual last-one-wins behavior. Overrides
+  accept long aliases, apply transitively within a group, and a flag that
+  overrides a required flag satisfies that requirement when it is present.
 - `.hide_default_value()`, `.hide_env()`, `.hide_possible_values()`, and
   `.hide_aliases()` for human-readable output.
 - `.deprecated("use --new")` and `.hidden()` for lifecycle metadata.
@@ -131,6 +134,12 @@ Command::new("app")
 
 Constraint groups accept canonical flag names or long aliases and are checked
 after defaults and environment fallbacks.
+
+Call `.enable_flag_normalization()` on a command to treat `_` and `-` as
+interchangeable in long flag names and aliases. Normalization applies to
+parsing, constraint groups, override declarations, and completion; flag
+declarations that would collide after normalization are rejected by
+`validate()`.
 
 ## Positionals
 
@@ -163,6 +172,12 @@ Command::new("app")
 - `enable_case_insensitive` matches subcommand names and aliases without ASCII
   case.
 - `group` and `in_group` render subcommands under headings.
+- `allow_external_subcommands` captures an unknown subcommand name and all
+  remaining raw arguments; read them with `Matches::external_subcommand()`.
+  Known subcommands still win. Without it, an unknown subcommand is an error.
+- `traverse_children` keeps the local flags of ancestor commands available
+  after entering a subcommand. Persistent flags are inherited regardless of
+  this setting.
 
 ## Help and errors
 
@@ -257,10 +272,13 @@ zora add deploy
 zora add deploy:status
 ```
 
-`--license MIT` and `--license Apache-2.0` generate a `LICENSE` file; other SPDX
-identifiers are only written to `Cargo.toml`. `zora add` inserts commands into
-the generated `src/main.rs` at the `// zora:add-commands` marker and supports
-arbitrary `parent:child:leaf` depths.
+`--license` accepts `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`,
+`ISC`, `Unlicense`, and `Zlib`, and generates the matching `LICENSE` file.
+Unsupported SPDX identifiers are rejected. `zora add` inserts commands into the
+generated `src/main.rs` at the `// zora:add-commands` marker, supports arbitrary
+`parent:child:leaf` depths, rejects paths whose parent command does not exist,
+and detects duplicates from both `Command::new` calls and
+`#[derive(ZoraSubcommand)]` variants.
 
 ## Testing commands
 
