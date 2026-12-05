@@ -34,6 +34,29 @@ fn renders_man_page_sections() {
 }
 
 #[test]
+fn renders_aliases_examples_and_deprecated_commands() {
+    let command = Command::new("app")
+        .alias("a")
+        .alias("app-alias")
+        .example("app serve\napp stop")
+        .subcommand(
+            Command::new("old")
+                .about("Old command")
+                .deprecated("use serve")
+                .action(|_| Ok(())),
+        )
+        .action(|_| Ok(()));
+
+    let text = render_man(&command);
+
+    assert!(text.contains(".SH ALIASES"), "{text}");
+    assert!(text.contains("a, app\\-alias"), "{text}");
+    assert!(text.contains(".SH EXAMPLES"), "{text}");
+    assert!(text.contains("app serve\napp stop"), "{text}");
+    assert!(text.contains("Old command (deprecated)"), "{text}");
+}
+
+#[test]
 fn escapes_roff_control_lines() {
     let command = Command::new("app")
         .about(".hidden macro")

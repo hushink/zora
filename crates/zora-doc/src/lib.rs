@@ -191,6 +191,16 @@ fn render_man_inner(command: &Command, inherited: &[&Flag], usage: &str) -> Stri
         let _ = writeln!(out, ".SH VERSION");
         let _ = writeln!(out, "{version}");
     }
+    if !command.aliases().is_empty() {
+        let _ = writeln!(out, ".SH ALIASES");
+        let _ = writeln!(out, "{}", roff_escape(&command.aliases().join(", ")));
+    }
+    if let Some(examples) = command.examples() {
+        let _ = writeln!(out, ".SH EXAMPLES");
+        let _ = writeln!(out, ".nf");
+        let _ = writeln!(out, "{}", roff_escape(examples));
+        let _ = writeln!(out, ".fi");
+    }
 
     let subcommands: Vec<&Command> = visible_subcommands(command).collect();
     if !subcommands.is_empty() {
@@ -198,9 +208,14 @@ fn render_man_inner(command: &Command, inherited: &[&Flag], usage: &str) -> Stri
         for subcommand in subcommands {
             let _ = writeln!(out, ".TP");
             let _ = writeln!(out, ".B {}", roff_escape(subcommand.name()));
+            let deprecated = if subcommand.is_deprecated() {
+                " (deprecated)"
+            } else {
+                ""
+            };
             let _ = writeln!(
                 out,
-                "{}",
+                "{}{deprecated}",
                 roff_escape(subcommand.about_text().unwrap_or(""))
             );
         }

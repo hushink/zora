@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Global Flags` / `GLOBAL OPTIONS`, including flags from all ancestors.
 - `zora-doc`: Markdown tables escape pipes and newlines, and man pages escape
   lines that roff would treat as control macros.
+- `zora-doc`: man pages include aliases, examples, and deprecated command
+  markers.
 - `zora-doc`: `write_markdown_tree_nested` and `write_man_tree_nested` write
   deeper descendants into parent-named directories, so same-named commands
   under different parents no longer overwrite each other.
