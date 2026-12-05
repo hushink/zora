@@ -123,24 +123,31 @@ impl Command {
                     if current.ignore_unknown_flags {
                         continue;
                     }
-                    return Err(attach_path(unknown_flag(name, current, &inherited), &path));
+                    return Err(flag_error(
+                        self,
+                        &path,
+                        current,
+                        attach_path(unknown_flag(name, current, &inherited), &path),
+                    ));
                 };
-                let raw = if flag.parser.takes_value {
-                    match inline_value {
-                        Some(value) => value,
-                        None => match &flag.default_missing_value {
-                            Some(value) => value.clone(),
-                            None => argv
-                                .next()
-                                .ok_or_else(|| missing_value(flag))
-                                .map_err(|error| attach_path(error, &path))?,
-                        },
-                    }
-                } else {
-                    inline_value.unwrap_or_else(|| OsString::from("true"))
-                };
+                let raw =
+                    if flag.parser.takes_value {
+                        match inline_value {
+                            Some(value) => value,
+                            None => match &flag.default_missing_value {
+                                Some(value) => value.clone(),
+                                None => argv.next().ok_or_else(|| missing_value(flag)).map_err(
+                                    |error| {
+                                        flag_error(self, &path, current, attach_path(error, &path))
+                                    },
+                                )?,
+                            },
+                        }
+                    } else {
+                        inline_value.unwrap_or_else(|| OsString::from("true"))
+                    };
                 insert_flag_value(&mut flag_values, flag, raw, ValueSource::CommandLine)
-                    .map_err(|error| attach_path(error, &path))?;
+                    .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
             } else if text.starts_with('-') && text.len() > 1 {
                 if text == "-h"
                     && current.help_flag_enabled
@@ -165,7 +172,9 @@ impl Command {
                     continue;
                 } else {
                     parse_shorthands(text, current, &inherited, &mut argv, &mut flag_values)
-                        .map_err(|error| attach_path(error, &path))?;
+                        .map_err(|error| {
+                            flag_error(self, &path, current, attach_path(error, &path))
+                        })?;
                 }
             } else {
                 if positional_tokens.is_empty()
@@ -209,6 +218,9 @@ impl Command {
                         if next_text == "--help" || next_text == "-h" {
                             return Ok(Parsed::CompletionHelp);
                         } else if next_text == "--no-descriptions" {
+                            if !self.no_desc_flag_enabled {
+                                return Err(usage_at(&path, "unknown flag '--no-descriptions'"));
+                            }
                             no_descriptions = true;
                         } else if let Some(parsed) = crate::Shell::from_name(next_text) {
                             if shell.replace(parsed).is_some() {
@@ -366,20 +378,30 @@ impl Command {
                 && let Some(raw) = std::env::var_os(env)
             {
                 insert_flag_value(&mut flag_values, flag, raw, ValueSource::Env)
-                    .map_err(|error| attach_path(error, &path))?;
+                    .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
                 continue;
             }
             if flag.required {
-                return Err(usage_at(
+                return Err(flag_error(
+                    self,
                     &path,
-                    format!("the required flag '--{}' was not provided", flag.name),
+                    current,
+                    usage_at(
+                        &path,
+                        format!("the required flag '--{}' was not provided", flag.name),
+                    ),
                 ));
             }
             if let Some(default) = &flag.default_value {
                 let parsed = (flag.parser.parse)(default).map_err(|message| {
-                    usage_at(
+                    flag_error(
+                        self,
                         &path,
-                        format!("invalid default value for '--{}': {message}", flag.name),
+                        current,
+                        usage_at(
+                            &path,
+                            format!("invalid default value for '--{}': {message}", flag.name),
+                        ),
                     )
                 })?;
                 flag_values.insert(
@@ -393,7 +415,8 @@ impl Command {
             }
         }
 
-        check_flag_constraints(current, &flag_values).map_err(|error| attach_path(error, &path))?;
+        check_flag_constraints(current, &flag_values)
+            .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
 
         if let Some(message) = &current.deprecated {
             warnings.push(format!(
@@ -659,6 +682,22 @@ fn insert_one_flag_value(
             source,
         });
     Ok(())
+}
+
+fn flag_error(root: &Command, path: &[String], command: &Command, error: Error) -> Error {
+    let handler = command.flag_error_handler.as_ref().or_else(|| {
+        root.command_path(path).and_then(|commands| {
+            commands
+                .iter()
+                .rev()
+                .skip(1)
+                .find_map(|ancestor| ancestor.flag_error_handler.as_ref())
+        })
+    });
+    match handler {
+        Some(handler) => handler(command, error),
+        None => error,
+    }
 }
 
 fn missing_value(flag: &Flag) -> Error {

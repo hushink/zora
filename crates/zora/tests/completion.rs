@@ -111,6 +111,29 @@ fn completes_builtin_completion_shells_and_flags() {
 }
 
 #[test]
+fn hidden_completion_command_is_not_suggested() {
+    let command = Command::new("app")
+        .hide_completion_command()
+        .subcommand(Command::new("serve").action(|_| Ok(())));
+
+    let result = complete(&command, &[""]);
+
+    assert_eq!(values(&result), ["help", "serve"]);
+}
+
+#[test]
+fn disabled_no_desc_flag_is_not_completed() {
+    let command = Command::new("app")
+        .disable_no_desc_flag()
+        .action(|_| Ok(()));
+
+    assert_eq!(
+        values(&complete(&command, &["completion", "--"])),
+        ["--help"]
+    );
+}
+
+#[test]
 fn completes_help_targets() {
     let command = Command::new("app")
         .subcommand(

@@ -591,6 +591,7 @@ impl Command {
             rows.push(("help".to_owned(), "Print this help message".to_owned()));
         }
         if self.completion_command_enabled
+            && !self.completion_command_hidden
             && !self.subcommands.iter().any(|command| {
                 command.name == "completion"
                     || command.aliases.iter().any(|alias| alias == "completion")

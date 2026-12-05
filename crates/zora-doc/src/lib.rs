@@ -519,6 +519,128 @@ fn yaml_quoted(value: &str) -> String {
     escaped
 }
 
+/// Renders reStructuredText documentation for a command.
+pub fn render_rest(command: &Command) -> String {
+    render_rest_with_inherited(command, &[])
+}
+
+/// Renders reStructuredText documentation, listing persistent flags inherited
+/// from ancestor commands under a `Global Options` section.
+pub fn render_rest_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
+    render_rest_inner(command, inherited, &command.usage())
+}
+
+fn render_rest_inner(command: &Command, inherited: &[&Flag], usage: &str) -> String {
+    let mut out = String::new();
+    write_rest_heading(&mut out, command.name(), '=');
+
+    if let Some(about) = command.about_text() {
+        let _ = writeln!(out, "{about}");
+        let _ = writeln!(out);
+    }
+    if let Some(description) = command.long_about_text() {
+        let _ = writeln!(out, "{description}");
+        let _ = writeln!(out);
+    }
+    let mut metadata = false;
+    if let Some(version) = command.version_text() {
+        let _ = writeln!(out, "Version: {version}");
+        metadata = true;
+    }
+    if !command.aliases().is_empty() {
+        let _ = writeln!(out, "Aliases: {}", command.aliases().join(", "));
+        metadata = true;
+    }
+    if metadata {
+        let _ = writeln!(out);
+    }
+
+    write_rest_heading(&mut out, "Synopsis", '-');
+    write_rest_code_block(&mut out, usage);
+
+    if let Some(example) = command.examples() {
+        write_rest_heading(&mut out, "Examples", '-');
+        write_rest_code_block(&mut out, example);
+    }
+
+    let subcommands: Vec<&Command> = visible_subcommands(command).collect();
+    if !subcommands.is_empty() {
+        write_rest_heading(&mut out, "Commands", '-');
+        for subcommand in subcommands {
+            let deprecated = if subcommand.is_deprecated() {
+                " (deprecated)"
+            } else {
+                ""
+            };
+            match subcommand.about_text() {
+                Some(about) if !about.is_empty() => {
+                    let _ = writeln!(out, "* ``{}`` — {about}{deprecated}", subcommand.name());
+                }
+                _ => {
+                    let _ = writeln!(out, "* ``{}``{deprecated}", subcommand.name());
+                }
+            }
+        }
+        let _ = writeln!(out);
+    }
+
+    if !command.positionals().is_empty() {
+        write_rest_heading(&mut out, "Arguments", '-');
+        for positional in command.positionals() {
+            let _ = writeln!(out, "``{}``", positional.name());
+            let detail = positional_detail(positional);
+            if !detail.is_empty() {
+                let _ = writeln!(out, "    {detail}");
+            }
+            let _ = writeln!(out);
+        }
+    }
+
+    write_rest_flags(&mut out, "Options", command.flags());
+    write_rest_flags(&mut out, "Global Options", inherited.iter().copied());
+
+    out
+}
+
+fn write_rest_flags<'a>(out: &mut String, title: &str, flags: impl IntoIterator<Item = &'a Flag>) {
+    let flags: Vec<&Flag> = flags
+        .into_iter()
+        .filter(|flag| !flag.is_hidden() && !flag.is_deprecated())
+        .collect();
+    if flags.is_empty() {
+        return;
+    }
+
+    write_rest_heading(out, title, '-');
+    for flag in flags {
+        let _ = writeln!(out, "``{}``", flag_label(flag));
+        let description = flag_description(flag);
+        if !description.is_empty() {
+            let _ = writeln!(out, "    {description}");
+        }
+        let _ = writeln!(out);
+    }
+}
+
+fn write_rest_heading(out: &mut String, title: &str, underline: char) {
+    let _ = writeln!(out, "{title}");
+    let _ = writeln!(
+        out,
+        "{}",
+        underline.to_string().repeat(title.chars().count().max(1))
+    );
+    let _ = writeln!(out);
+}
+
+fn write_rest_code_block(out: &mut String, code: &str) {
+    let _ = writeln!(out, ".. code-block:: text");
+    let _ = writeln!(out);
+    for line in code.lines() {
+        let _ = writeln!(out, "   {line}");
+    }
+    let _ = writeln!(out);
+}
+
 /// Writes Markdown files for a command and its visible subcommands.
 ///
 /// Direct subcommands are written alongside the root page. Use
@@ -758,6 +880,132 @@ fn write_yaml_nested(
         let mut child_path = command_path.to_vec();
         child_path.push(child.name().to_owned());
         write_yaml_nested(
+            root,
+            child,
+            &child_directory,
+            &child_path,
+            false,
+            &child_inherited,
+            written,
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes reStructuredText files for a command and its visible subcommands.
+///
+/// Direct subcommands are written alongside the root file. Use
+/// [`write_rest_tree_nested`] when the tree contains same-named commands under
+/// different parents.
+pub fn write_rest_tree(
+    command: &Command,
+    directory: impl AsRef<Path>,
+) -> std::io::Result<Vec<PathBuf>> {
+    let directory = directory.as_ref();
+    fs::create_dir_all(directory)?;
+
+    let mut written = Vec::new();
+    let command_path = vec![command.name().to_owned()];
+    write_rest_recursive(
+        command,
+        command,
+        directory,
+        &command_path,
+        &[],
+        &mut written,
+    )?;
+    Ok(written)
+}
+
+/// Writes reStructuredText files using a hierarchical layout.
+///
+/// The root file and its direct subcommands are written to `directory`. Deeper
+/// descendants are written into a directory named after their parent, so
+/// same-named commands under different parents do not overwrite each other.
+pub fn write_rest_tree_nested(
+    command: &Command,
+    directory: impl AsRef<Path>,
+) -> std::io::Result<Vec<PathBuf>> {
+    let directory = directory.as_ref();
+    fs::create_dir_all(directory)?;
+
+    let mut written = Vec::new();
+    let command_path = vec![command.name().to_owned()];
+    write_rest_nested(
+        command,
+        command,
+        directory,
+        &command_path,
+        true,
+        &[],
+        &mut written,
+    )?;
+    Ok(written)
+}
+
+fn write_rest_recursive(
+    root: &Command,
+    command: &Command,
+    directory: &Path,
+    command_path: &[String],
+    inherited: &[&Flag],
+    written: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
+    let path = directory.join(format!("{}.rst", command.name()));
+    fs::write(&path, render_rest_inner(command, inherited, &usage))?;
+    written.push(path);
+
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
+    for subcommand in visible_subcommands(command) {
+        let mut child_path = command_path.to_vec();
+        child_path.push(subcommand.name().to_owned());
+        write_rest_recursive(
+            root,
+            subcommand,
+            directory,
+            &child_path,
+            &child_inherited,
+            written,
+        )?;
+    }
+    Ok(())
+}
+
+fn write_rest_nested(
+    root: &Command,
+    command: &Command,
+    file_directory: &Path,
+    command_path: &[String],
+    is_root: bool,
+    inherited: &[&Flag],
+    written: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
+    let path = file_directory.join(format!("{}.rst", command.name()));
+    fs::write(&path, render_rest_inner(command, inherited, &usage))?;
+    written.push(path);
+
+    let child_directory = if is_root {
+        file_directory.to_path_buf()
+    } else {
+        file_directory.join(command.name())
+    };
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
+    let children: Vec<&Command> = visible_subcommands(command).collect();
+    if !children.is_empty() {
+        fs::create_dir_all(&child_directory)?;
+    }
+    for child in children {
+        let mut child_path = command_path.to_vec();
+        child_path.push(child.name().to_owned());
+        write_rest_nested(
             root,
             child,
             &child_directory,

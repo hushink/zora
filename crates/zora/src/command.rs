@@ -8,6 +8,7 @@ use std::io::Write;
 
 type Action = Box<dyn for<'a, 'b> Fn(&'a Ctx<'b>) -> crate::Result<()>>;
 type ArgsValidator = Box<dyn Fn(&[OsString]) -> std::result::Result<(), String>>;
+type FlagErrorHandler = Box<dyn for<'a> Fn(&'a Command, Error) -> Error>;
 
 /// A command in a command tree.
 ///
@@ -32,6 +33,8 @@ pub struct Command {
     pub(crate) help_flag_enabled: bool,
     pub(crate) help_command_enabled: bool,
     pub(crate) completion_command_enabled: bool,
+    pub(crate) completion_command_hidden: bool,
+    pub(crate) no_desc_flag_enabled: bool,
     pub(crate) version_flag_enabled: bool,
     pub(crate) suggestions: bool,
     pub(crate) suggestions_min_distance: usize,
@@ -60,6 +63,7 @@ pub struct Command {
     pub(crate) group_id: Option<String>,
     pub(crate) flag_groups: Vec<Group>,
     pub(crate) annotations: BTreeMap<String, String>,
+    pub(crate) flag_error_handler: Option<FlagErrorHandler>,
     pub(crate) duplicate_handler: bool,
     pub(crate) action: Option<Action>,
     pub(crate) persistent_pre_run: Option<Action>,
@@ -184,6 +188,8 @@ impl Command {
             help_flag_enabled: true,
             help_command_enabled: true,
             completion_command_enabled: true,
+            completion_command_hidden: false,
+            no_desc_flag_enabled: true,
             version_flag_enabled: true,
             suggestions: true,
             suggestions_min_distance: 2,
@@ -212,6 +218,7 @@ impl Command {
             group_id: None,
             flag_groups: Vec::new(),
             annotations: BTreeMap::new(),
+            flag_error_handler: None,
             duplicate_handler: false,
             action: None,
             persistent_pre_run: None,
@@ -321,6 +328,35 @@ impl Command {
     /// Disables the built-in `completion` subcommand.
     pub fn disable_completion_command(mut self) -> Self {
         self.completion_command_enabled = false;
+        self
+    }
+
+    /// Hides the built-in `completion` subcommand from help and completion
+    /// suggestions while keeping it invokable.
+    pub fn hide_completion_command(mut self) -> Self {
+        self.completion_command_hidden = true;
+        self
+    }
+
+    /// Disables the `--no-descriptions` flag on the built-in `completion`
+    /// subcommand.
+    pub fn disable_no_desc_flag(mut self) -> Self {
+        self.no_desc_flag_enabled = false;
+        self
+    }
+
+    /// Sets a handler that can rewrite errors raised while parsing flags.
+    ///
+    /// The handler receives the active command and the error. Errors that are
+    /// not produced while parsing or validating flags are left unchanged.
+    pub fn flag_error_handler<F>(mut self, handler: F) -> Self
+    where
+        F: for<'a> Fn(&'a Command, Error) -> Error + 'static,
+    {
+        if self.flag_error_handler.is_some() {
+            self.duplicate_handler = true;
+        }
+        self.flag_error_handler = Some(Box::new(handler));
         self
     }
 

@@ -24,8 +24,8 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
 - did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、环境变量回退、未知 flag 透传、前缀匹配、命令分组、command/flag annotations。
 - 可选 `async` handler，不绑定任何 runtime。
-- 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man/YAML 文档生成）与
-  `zora-cli`（项目脚手架）。
+- 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man/YAML/reStructuredText
+  文档生成）与 `zora-cli`（项目脚手架）。
 - `--no-default-features` 构建时核心**零第三方依赖**。
 
 ## 快速开始
@@ -219,16 +219,18 @@ fn main() -> zora::ExitCode {
 
 ## 文档生成
 
-`zora-doc` 渲染 Markdown、roff man 页面与 YAML 描述，并为可见命令树逐命令写文件。
+`zora-doc` 渲染 Markdown、roff man 页面、YAML 描述与 reStructuredText，并为可见命令树逐命令写文件。
 子命令页面会列出从祖先命令继承的 persistent flag。
 
 ```rust
 zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
 zora_doc::write_yaml_tree(&App::command(), "target/yaml")?;
+zora_doc::write_rest_tree(&App::command(), "target/rest")?;
 ```
 
 `render_yaml` 生成机器可读描述，包含命令元数据、位置参数、选项、继承选项和直接子命令。
+`render_rest` 生成适合 Sphinx 文档的 reStructuredText。
 
 使用 `render_man_with_options` 或 `write_man_tree_with_options` 配合
 `ManOptions` 可设置 man section、date、source 和 manual 名称。
@@ -240,6 +242,7 @@ zora_doc::write_yaml_tree(&App::command(), "target/yaml")?;
 zora_doc::write_markdown_tree_nested(&App::command(), "target/docs")?;
 zora_doc::write_man_tree_nested(&App::command(), "target/man")?;
 zora_doc::write_yaml_tree_nested(&App::command(), "target/yaml")?;
+zora_doc::write_rest_tree_nested(&App::command(), "target/rest")?;
 ```
 
 ## Feature
@@ -268,12 +271,15 @@ Command::new("app")
     .disable_help_flag()
     .disable_help_command()
     .disable_completion_command()
+    .hide_completion_command()       // 保留 completion 但隐藏
+    .disable_no_desc_flag()          // 移除 completion 的 --no-descriptions
     .disable_version_flag()
     .enable_prefix_matching()
     .disable_suggestions()
     .silence_usage()                 // 用法错误中省略 usage
     .silence_errors()                // 完全关闭错误输出
     .error_prefix("fatal:")          // 自定义错误前缀
+    .flag_error_handler(|_, error| error) // 重写 flag 解析错误
     .disable_flag_parsing()          // 透传原始参数（wrapper 命令）
     .allow_unknown_flags()           // 未知 flag 保留为位置参数
     .ignore_unknown_flags()          // 忽略未知 flag
@@ -288,7 +294,7 @@ Command::new("app")
 ## 状态
 
 工作区严格 TDD。`zora` 覆盖解析、校验、help、补全、钩子、async 执行与配置；
-`zora-doc` 生成 Markdown/man/YAML 文档；`zora-derive` 把结构体与枚举映射为命令树；
+`zora-doc` 生成 Markdown/man/YAML/reStructuredText 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。

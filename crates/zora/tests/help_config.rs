@@ -22,6 +22,23 @@ fn renders_long_about_at_the_top() {
 }
 
 #[test]
+fn completion_command_can_be_hidden_from_help() {
+    let command = Command::new("app")
+        .hide_completion_command()
+        .action(|_| Ok(()));
+
+    let text = render(&command);
+
+    assert!(!text.contains("completion"), "{text}");
+    assert!(matches!(
+        command
+            .try_parse_from(["app", "completion", "bash"])
+            .unwrap(),
+        zora::Parsed::CompletionScript { .. }
+    ));
+}
+
+#[test]
 fn renders_custom_flag_value_names() {
     let command = Command::new("app")
         .flag(

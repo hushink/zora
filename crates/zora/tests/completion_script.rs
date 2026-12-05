@@ -175,6 +175,29 @@ fn no_descriptions_scripts_use_no_desc_protocol() {
 }
 
 #[test]
+fn no_descriptions_flag_can_be_disabled() {
+    let command = Command::new("app")
+        .disable_no_desc_flag()
+        .action(|_| Ok(()));
+
+    let error = command
+        .try_parse_from(["app", "completion", "bash", "--no-descriptions"])
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unknown flag '--no-descriptions'"),
+        "{error}"
+    );
+
+    let mut output = Vec::new();
+    command.render_completion_help_to(&mut output).unwrap();
+    let help = String::from_utf8(output).unwrap();
+    assert!(!help.contains("--no-descriptions"), "{help}");
+    assert!(help.contains("completion <shell>"), "{help}");
+}
+
+#[test]
 fn completion_help_is_available() {
     let command = Command::new("app").action(|_| Ok(()));
 
