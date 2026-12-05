@@ -185,6 +185,9 @@ async fn main() -> zora::ExitCode {
 `#[zora(alias = "...")]` 在结构体/枚举上添加命令别名，在字段上添加长 flag 别名，
 `#[zora(require_equals)]` 要求 flag 使用 `--flag=<value>` 形式，
 `#[zora(allow_hyphen_values)]` 允许位置参数接受以 `-` 开头的值，
+`#[zora(hide_default_value)]`、`#[zora(hide_env)]`、
+`#[zora(hide_possible_values)]`、`#[zora(hide_aliases)]` 可从人类可读的
+help 与文档中隐藏 flag 细节，
 `#[zora(version_template = "...")]` 用 `{name}`、`{version}` 占位符自定义
 `--version` 输出，`#[zora(ignore_unknown_flags)]` 忽略未知 flag，
 `#[zora(error_prefix = "...")]` 为错误输出加前缀，
@@ -304,7 +307,11 @@ Command::new("app")
 ```
 
 flag 可通过 `.require_equals()` 要求 `--flag=<value>` 形式；位置参数可通过
-`.allow_hyphen_values()` 接受以 `-` 开头的值。
+`.allow_hyphen_values()` 接受以 `-` 开头的值。可用 `.hide_default_value()`、
+`.hide_env()`、`.hide_possible_values()`、`.hide_aliases()` 隐藏人类可读输出中的
+flag 细节。
+
+子命令会继承最近祖先的 `version_template`，除非自己设置了模板。
 
 可用 `.flag_group(Group::new("network", "Network"))` 与每个 flag 上的
 `.help_group("network")` 在 `--help` 中按标题归类。分组会排在未分组 flag

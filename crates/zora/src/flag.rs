@@ -15,6 +15,10 @@ pub struct Flag {
     pub(crate) env: Option<String>,
     pub(crate) help: Option<String>,
     pub(crate) help_group: Option<String>,
+    pub(crate) hide_default_value: bool,
+    pub(crate) hide_env: bool,
+    pub(crate) hide_possible_values: bool,
+    pub(crate) hide_aliases: bool,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
     pub(crate) multiple: bool,
@@ -50,6 +54,10 @@ impl Flag {
             env: None,
             help: None,
             help_group: None,
+            hide_default_value: false,
+            hide_env: false,
+            hide_possible_values: false,
+            hide_aliases: false,
             hidden: false,
             deprecated: None,
             multiple: false,
@@ -118,6 +126,50 @@ impl Flag {
     /// Returns the flag's long aliases.
     pub fn aliases(&self) -> &[String] {
         &self.aliases
+    }
+
+    /// Hides the default value from help and generated human-readable docs.
+    pub fn hide_default_value(mut self) -> Self {
+        self.hide_default_value = true;
+        self
+    }
+
+    /// Hides the environment variable from help and generated human-readable docs.
+    pub fn hide_env(mut self) -> Self {
+        self.hide_env = true;
+        self
+    }
+
+    /// Hides possible values from help and generated human-readable docs.
+    pub fn hide_possible_values(mut self) -> Self {
+        self.hide_possible_values = true;
+        self
+    }
+
+    /// Hides long aliases from help and generated human-readable docs.
+    pub fn hide_aliases(mut self) -> Self {
+        self.hide_aliases = true;
+        self
+    }
+
+    /// Returns whether the default value is hidden from human-readable output.
+    pub fn hides_default_value(&self) -> bool {
+        self.hide_default_value
+    }
+
+    /// Returns whether the environment variable is hidden from human-readable output.
+    pub fn hides_env(&self) -> bool {
+        self.hide_env
+    }
+
+    /// Returns whether possible values are hidden from human-readable output.
+    pub fn hides_possible_values(&self) -> bool {
+        self.hide_possible_values
+    }
+
+    /// Returns whether long aliases are hidden from human-readable output.
+    pub fn hides_aliases(&self) -> bool {
+        self.hide_aliases
     }
 
     /// Marks the flag as deprecated with an explanatory message.

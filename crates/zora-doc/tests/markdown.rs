@@ -81,6 +81,28 @@ fn renders_flag_aliases() {
 }
 
 #[test]
+fn hides_flag_details_in_generated_docs() {
+    let command = Command::new("app").flag(
+        Flag::new("mode", ValueParser::string())
+            .alias("colour")
+            .default_value("auto")
+            .env("APP_MODE")
+            .possible_values(["auto", "never"])
+            .hide_default_value()
+            .hide_env()
+            .hide_possible_values()
+            .hide_aliases(),
+    );
+
+    let text = render_markdown(&command);
+
+    assert!(!text.contains("[default:"), "{text}");
+    assert!(!text.contains("[env:"), "{text}");
+    assert!(!text.contains("[possible values:"), "{text}");
+    assert!(!text.contains("[aliases:"), "{text}");
+}
+
+#[test]
 fn renders_require_equals_flags() {
     let command = Command::new("app").flag(Flag::new("port", ValueParser::u16()).require_equals());
 

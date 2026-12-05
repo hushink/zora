@@ -29,6 +29,21 @@ fn version_template_uses_bin_name() {
 }
 
 #[test]
+fn subcommand_inherits_root_version_template() {
+    let command = Command::new("app")
+        .version("1.0")
+        .version_template("{name} v{version}")
+        .subcommand(Command::new("serve").version("2.0").action(|_| Ok(())));
+
+    let mut output = Vec::new();
+    command
+        .render_version_for_path(&["app".to_owned(), "serve".to_owned()], &mut output)
+        .unwrap();
+
+    assert_eq!(String::from_utf8(output).unwrap(), "app serve v2.0\n");
+}
+
+#[test]
 fn subcommand_uses_its_version_template() {
     let command = Command::new("app").version("1.0").subcommand(
         Command::new("serve")
