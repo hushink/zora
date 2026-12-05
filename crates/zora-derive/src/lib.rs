@@ -49,6 +49,7 @@ struct CommandAttrs {
     default_subcommand: Option<String>,
     aliases: Vec<String>,
     hidden: bool,
+    deprecated: Option<String>,
     disable_flag_parsing: bool,
     allow_unknown_flags: bool,
     action: Option<syn::Path>,
@@ -72,9 +73,12 @@ struct FieldAttrs {
     default: Option<String>,
     default_missing: Option<String>,
     env: Option<String>,
+    value_delimiter: Option<char>,
+    deprecated: Option<String>,
     value_parser: Option<syn::Expr>,
     possible_values: Vec<String>,
     subcommand: bool,
+    flatten: bool,
     skip: bool,
 }
 
@@ -88,6 +92,7 @@ enum FieldSpec {
     Flag { expr: TokenStream2, global: bool },
     Positional { expr: TokenStream2 },
     Subcommand { ty: Type },
+    Flatten { ty: Type },
 }
 
 fn expand_parser(input: &DeriveInput) -> syn::Result<TokenStream2> {
@@ -117,6 +122,7 @@ fn expand_parser(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .clone()
         .unwrap_or_else(|| kebab_case(&input.ident.to_string()));
     let expr = build_command_expr(&attrs, &name, fields)?;
+    let flatten_expr = apply_fields_expr(quote!(command), fields)?;
     let ident = &input.ident;
 
     Ok(quote! {
@@ -124,6 +130,12 @@ fn expand_parser(input: &DeriveInput) -> syn::Result<TokenStream2> {
             /// Builds the command metadata for this type.
             pub fn command() -> ::zora::Command {
                 #expr
+            }
+        }
+
+        impl ::zora::__private::Flatten for #ident {
+            fn flatten_into(command: ::zora::Command) -> ::zora::Command {
+                #flatten_expr
             }
         }
     })
@@ -182,7 +194,10 @@ fn build_command_expr(
     name: &str,
     fields: &FieldsNamed,
 ) -> syn::Result<TokenStream2> {
-    let mut expr = base_command_expr(attrs, name);
+    apply_fields_expr(base_command_expr(attrs, name), fields)
+}
+
+fn apply_fields_expr(mut expr: TokenStream2, fields: &FieldsNamed) -> syn::Result<TokenStream2> {
     let mut subcommand_type = None;
 
     for field in &fields.named {
@@ -209,6 +224,9 @@ fn build_command_expr(
                     ));
                 }
                 subcommand_type = Some(ty);
+            }
+            FieldSpec::Flatten { ty } => {
+                expr = quote!(<#ty as ::zora::__private::Flatten>::flatten_into(#expr));
             }
         }
     }
@@ -259,6 +277,10 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     if attrs.hidden {
         expr = quote!(#expr.hidden());
     }
+    if let Some(message) = &attrs.deprecated {
+        let lit = LitStr::new(message, Span::call_site());
+        expr = quote!(#expr.deprecated(#lit));
+    }
     if attrs.disable_flag_parsing {
         expr = quote!(#expr.disable_flag_parsing());
     }
@@ -297,6 +319,41 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
         .clone()
         .unwrap_or_else(|| ident.to_string().replace('_', "-"));
 
+    if attrs.flatten {
+        if attrs.name.is_some()
+            || attrs.positional
+            || attrs.subcommand
+            || attrs.global
+            || attrs.short.is_some()
+            || attrs.help.is_some()
+            || attrs.default.is_some()
+            || attrs.default_missing.is_some()
+            || attrs.env.is_some()
+            || attrs.value_delimiter.is_some()
+            || attrs.deprecated.is_some()
+            || attrs.required
+            || attrs.hidden
+            || attrs.value_name.is_some()
+            || attrs.value_parser.is_some()
+            || !attrs.possible_values.is_empty()
+        {
+            return Err(syn::Error::new_spanned(
+                field,
+                "flatten fields cannot have other zora attributes",
+            ));
+        }
+        let (container, _) = container(&field.ty)?;
+        if !matches!(container, Container::Plain) {
+            return Err(syn::Error::new_spanned(
+                field,
+                "flatten fields must use a plain struct type",
+            ));
+        }
+        return Ok(FieldSpec::Flatten {
+            ty: field.ty.clone(),
+        });
+    }
+
     if attrs.subcommand {
         if attrs.positional
             || attrs.global
@@ -307,6 +364,8 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.required
             || attrs.hidden
             || attrs.env.is_some()
+            || attrs.value_delimiter.is_some()
+            || attrs.deprecated.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
             || !attrs.possible_values.is_empty()
@@ -335,12 +394,14 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.default_missing.is_some()
             || attrs.hidden
             || attrs.env.is_some()
+            || attrs.value_delimiter.is_some()
+            || attrs.deprecated.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
         {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, default, default_missing, hidden, env, value_name, and value_parser are not supported on positional arguments",
+                "short, global, default, default_missing, hidden, env, value_delimiter, deprecated, value_name, and value_parser are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -404,6 +465,13 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     if let Some(env) = &attrs.env {
         let lit = LitStr::new(env, Span::call_site());
         expr = quote!(#expr.env(#lit));
+    }
+    if let Some(delimiter) = attrs.value_delimiter {
+        expr = quote!(#expr.value_delimiter(#delimiter));
+    }
+    if let Some(message) = &attrs.deprecated {
+        let lit = LitStr::new(message, Span::call_site());
+        expr = quote!(#expr.deprecated(#lit));
     }
     if attrs.hidden {
         expr = quote!(#expr.hidden());
@@ -550,6 +618,8 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.aliases.push(string_value(&meta)?);
             } else if meta.path.is_ident("hidden") {
                 parsed.hidden = true;
+            } else if meta.path.is_ident("deprecated") {
+                parsed.deprecated = Some(string_value(&meta)?);
             } else if meta.path.is_ident("disable_flag_parsing") {
                 parsed.disable_flag_parsing = true;
             } else if meta.path.is_ident("allow_unknown_flags") {
@@ -611,6 +681,13 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.default_missing = Some(string_value(&meta)?);
             } else if meta.path.is_ident("env") {
                 parsed.env = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("value_delimiter") {
+                let value: LitChar = meta.value()?.parse()?;
+                parsed.value_delimiter = Some(value.value());
+            } else if meta.path.is_ident("deprecated") {
+                parsed.deprecated = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("flatten") {
+                parsed.flatten = true;
             } else if meta.path.is_ident("value_parser") {
                 let value = string_value(&meta)?;
                 parsed.value_parser =
