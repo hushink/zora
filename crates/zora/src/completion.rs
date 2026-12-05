@@ -489,6 +489,14 @@ impl Command {
                                 .entry(flag.name.clone())
                                 .or_default()
                                 .push(OsString::from(value)),
+                            None if flag.require_equals => {
+                                if let Some(value) = &flag.default_missing_value {
+                                    values
+                                        .entry(flag.name.clone())
+                                        .or_default()
+                                        .push(value.clone());
+                                }
+                            }
                             None => match &flag.default_missing_value {
                                 Some(value) => values
                                     .entry(flag.name.clone())

@@ -9,6 +9,7 @@ pub struct Flag {
     pub(crate) value_name: Option<String>,
     pub(crate) short: Option<char>,
     pub(crate) required: bool,
+    pub(crate) require_equals: bool,
     pub(crate) default_value: Option<OsString>,
     pub(crate) default_missing_value: Option<OsString>,
     pub(crate) env: Option<String>,
@@ -43,6 +44,7 @@ impl Flag {
             value_name: None,
             short: None,
             required: false,
+            require_equals: false,
             default_value: None,
             default_missing_value: None,
             env: None,
@@ -164,6 +166,19 @@ impl Flag {
     /// Returns whether the flag is required.
     pub fn is_required(&self) -> bool {
         self.required
+    }
+
+    /// Requires long-form values to use `--flag=<value>`.
+    ///
+    /// A bare `--flag` is accepted when a default missing value is set.
+    pub fn require_equals(mut self) -> Self {
+        self.require_equals = true;
+        self
+    }
+
+    /// Returns whether the long form requires an equals sign before the value.
+    pub fn requires_equals(&self) -> bool {
+        self.require_equals
     }
 
     /// Returns the raw default value.

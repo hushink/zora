@@ -1108,6 +1108,15 @@ impl Command {
                     "flag '--version' conflicts with the built-in version flag",
                 ));
             }
+            if flag.require_equals && !flag.parser.takes_value {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "flag '--{}' sets require_equals but does not take a value",
+                        flag.name
+                    ),
+                ));
+            }
             if !seen_long.insert(flag.name.as_str()) {
                 return Err(BuildError::new(
                     path,

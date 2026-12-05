@@ -799,7 +799,13 @@ fn write_flag_rows(
             };
             if flag.parser.takes_value {
                 let value_name = flag.value_name.as_deref().unwrap_or(flag.name.as_str());
-                if flag.default_missing_value.is_some() {
+                if flag.require_equals {
+                    if flag.default_missing_value.is_some() {
+                        left.push_str(&format!("[=<{value_name}>]"));
+                    } else {
+                        left.push_str(&format!("=<{value_name}>"));
+                    }
+                } else if flag.default_missing_value.is_some() {
                     left.push_str(&format!("[=<{value_name}>]"));
                 } else {
                     left.push_str(&format!(" <{value_name}>"));

@@ -13,8 +13,8 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 ## 特性
 
 - GNU/POSIX 解析：`--flag value`、`--flag=value`、`-fvalue`、`-f=value`、
-  短 flag 组合、`--` 终止符、flag 与位置参数交错，以及 `--color[=WHEN]`
-  形式的可选值 flag。
+  短 flag 组合、`--` 终止符、flag 与位置参数交错、`--color[=WHEN]`
+  形式的可选值 flag、require-equals 取值，以及以 `-` 开头的位置参数值。
 - persistent flag 向子命令继承、声明式位置参数、类型化取值
   （`get_one` / `get_many` / `try_get_*`），包括 Duration、IP/SocketAddr
   和 NonZero 整数。
@@ -182,6 +182,8 @@ async fn main() -> zora::ExitCode {
 `#[zora(value_delimiter = ',')]` 按分隔符拆分取值，
 `#[zora(deprecated = "...")]` 标记命令或 flag 为 deprecated，
 `#[zora(alias = "...")]` 在结构体/枚举上添加命令别名，在字段上添加长 flag 别名，
+`#[zora(require_equals)]` 要求 flag 使用 `--flag=<value>` 形式，
+`#[zora(allow_hyphen_values)]` 允许位置参数接受以 `-` 开头的值，
 `#[zora(version_template = "...")]` 用 `{name}`、`{version}` 占位符自定义
 `--version` 输出，`#[zora(ignore_unknown_flags)]` 忽略未知 flag，
 `#[zora(error_prefix = "...")]` 为错误输出加前缀，
@@ -299,6 +301,9 @@ Command::new("app")
     .annotation("owner", "platform") // 任意命令元数据
     .action(|_| Ok(()));
 ```
+
+flag 可通过 `.require_equals()` 要求 `--flag=<value>` 形式；位置参数可通过
+`.allow_hyphen_values()` 接受以 `-` 开头的值。
 
 可用 `.flag_group(Group::new("network", "Network"))` 与每个 flag 上的
 `.help_group("network")` 在 `--help` 中按标题归类。分组会排在未分组 flag

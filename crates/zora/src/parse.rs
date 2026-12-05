@@ -117,6 +117,10 @@ impl Command {
                     return Ok(version_request(&path));
                 }
                 let Some(flag) = find_flag(current, &inherited, name) else {
+                    if positional_allows_hyphens(current, positional_tokens.len()) {
+                        positional_tokens.push(OsString::from(text));
+                        continue;
+                    }
                     if current.allow_unknown_flags {
                         positional_tokens.push(OsString::from(text));
                         continue;
@@ -131,22 +135,38 @@ impl Command {
                         attach_path(unknown_flag(name, current, &inherited), &path),
                     ));
                 };
-                let raw =
-                    if flag.parser.takes_value {
-                        match inline_value {
-                            Some(value) => value,
-                            None => match &flag.default_missing_value {
+                let raw = if flag.parser.takes_value {
+                    match inline_value {
+                        Some(value) => value,
+                        None if flag.require_equals => match &flag.default_missing_value {
+                            Some(value) => value.clone(),
+                            None => {
+                                let message = format!(
+                                    "the flag '--{}' requires a value in the form '--{}=<value>'",
+                                    flag.name, flag.name
+                                );
+                                return Err(flag_error(
+                                    self,
+                                    &path,
+                                    current,
+                                    usage_at(&path, message),
+                                ));
+                            }
+                        },
+                        None => {
+                            match &flag.default_missing_value {
                                 Some(value) => value.clone(),
                                 None => argv.next().ok_or_else(|| missing_value(flag)).map_err(
                                     |error| {
                                         flag_error(self, &path, current, attach_path(error, &path))
                                     },
                                 )?,
-                            },
+                            }
                         }
-                    } else {
-                        inline_value.unwrap_or_else(|| OsString::from("true"))
-                    };
+                    }
+                } else {
+                    inline_value.unwrap_or_else(|| OsString::from("true"))
+                };
                 insert_flag_value(&mut flag_values, flag, raw, ValueSource::CommandLine)
                     .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
             } else if text.starts_with('-') && text.len() > 1 {
@@ -167,7 +187,10 @@ impl Command {
                 let negative = looks_like_negative_number(text)
                     && find_shorthand(current, &inherited, first).is_none();
                 let resolvable = shorthands_resolvable(text, current, &inherited);
-                if negative || (current.allow_unknown_flags && !resolvable) {
+                if negative
+                    || (!resolvable && positional_allows_hyphens(current, positional_tokens.len()))
+                    || (current.allow_unknown_flags && !resolvable)
+                {
                     positional_tokens.push(token);
                 } else if current.ignore_unknown_flags && !resolvable {
                     continue;
@@ -701,6 +724,14 @@ fn insert_one_flag_value(
             source,
         });
     Ok(())
+}
+
+fn positional_allows_hyphens(current: &Command, count: usize) -> bool {
+    current
+        .positionals
+        .get(count)
+        .or_else(|| current.positionals.last().filter(|arg| arg.max.is_none()))
+        .is_some_and(|arg| arg.allow_hyphen_values)
 }
 
 fn flag_error(root: &Command, path: &[String], command: &Command, error: Error) -> Error {
