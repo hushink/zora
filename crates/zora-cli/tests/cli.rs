@@ -281,6 +281,42 @@ fn help_lists_add_command() {
 }
 
 #[test]
+fn scaffolds_mit_license_file_from_metadata_flags() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args([
+            "new",
+            "mit-app",
+            "--license",
+            "MIT",
+            "--author",
+            "Ada Lovelace",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let license = fs::read_to_string(directory.path().join("mit-app/LICENSE")).unwrap();
+    assert!(license.contains("MIT License"), "{license}");
+    assert!(license.contains("Ada Lovelace"), "{license}");
+}
+
+#[test]
+fn dry_run_lists_apache_license_file() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "apache-app", "--dry-run", "--license", "Apache-2.0"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("LICENSE"), "{}", stdout(&output));
+    assert!(!directory.path().join("apache-app").exists());
+}
+
+#[test]
 fn scaffolds_github_ci_workflow() {
     let directory = tempdir().unwrap();
     let output = zora()

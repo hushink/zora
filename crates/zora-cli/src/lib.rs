@@ -7,6 +7,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const ADD_MARKER: &str = "// zora:add-commands";
 const CARGO_DERIVE: &str = include_str!("templates/cargo_derive.toml.tpl");
@@ -16,6 +17,8 @@ const MAIN_BUILDER: &str = include_str!("templates/main_builder.rs.tpl");
 const README: &str = include_str!("templates/README.md.tpl");
 const GITIGNORE: &str = include_str!("templates/gitignore.tpl");
 const GITHUB_CI: &str = include_str!("templates/github_ci.yml.tpl");
+const MIT_LICENSE: &str = include_str!("templates/mit_license.txt.tpl");
+const APACHE_LICENSE: &str = include_str!("templates/apache_license.txt.tpl");
 
 /// Options for scaffolding a new project.
 #[derive(Debug, Clone, Copy, Default)]
@@ -359,6 +362,30 @@ fn project_files(
         },
     ];
 
+    if let Some(license) = &metadata.license {
+        match license.to_ascii_lowercase().as_str() {
+            "mit" => {
+                let holder = metadata.author.as_deref().unwrap_or(name);
+                files.push(ProjectFile {
+                    path: PathBuf::from("LICENSE"),
+                    contents: MIT_LICENSE
+                        .replace(
+                            "__YEAR__",
+                            &utc_year_from_days(current_utc_days()).to_string(),
+                        )
+                        .replace("__HOLDER__", holder),
+                });
+            }
+            "apache-2.0" => {
+                files.push(ProjectFile {
+                    path: PathBuf::from("LICENSE"),
+                    contents: APACHE_LICENSE.to_owned(),
+                });
+            }
+            _ => {}
+        }
+    }
+
     if templates.ci {
         files.push(ProjectFile {
             path: PathBuf::from(".github/workflows/ci.yml"),
@@ -367,6 +394,25 @@ fn project_files(
     }
 
     files
+}
+
+fn current_utc_days() -> i64 {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs());
+    (seconds / 86_400) as i64
+}
+
+fn utc_year_from_days(days: i64) -> i64 {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    year + if month <= 2 { 1 } else { 0 }
 }
 
 fn package_metadata(metadata: &ProjectMetadata) -> String {
@@ -428,6 +474,18 @@ fn validate_name(name: &str) -> io::Result<()> {
             io::ErrorKind::InvalidInput,
             format!("invalid project name '{name}'"),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utc_year_from_days;
+
+    #[test]
+    fn computes_civil_years_from_unix_days() {
+        assert_eq!(utc_year_from_days(0), 1970);
+        assert_eq!(utc_year_from_days(19_723), 2024);
+        assert_eq!(utc_year_from_days(20_000), 2024);
     }
 }
 

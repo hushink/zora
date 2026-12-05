@@ -207,6 +207,86 @@ fn plan_rejects_invalid_project_names() {
 }
 
 #[test]
+fn scaffolds_mit_license_file() {
+    let parent = tempdir().unwrap();
+    let metadata = ProjectMetadata {
+        description: None,
+        author: Some("Ada Lovelace".to_owned()),
+        license: Some("MIT".to_owned()),
+    };
+
+    let project =
+        create_project_with_metadata("mit-app", parent.path(), &NewOptions::default(), &metadata)
+            .unwrap();
+
+    let license = fs::read_to_string(project.join("LICENSE")).unwrap();
+    assert!(license.contains("MIT License"), "{license}");
+    assert!(license.contains("Copyright (c)"), "{license}");
+    assert!(license.contains("Ada Lovelace"), "{license}");
+    assert!(
+        license.contains("Permission is hereby granted"),
+        "{license}"
+    );
+}
+
+#[test]
+fn scaffolds_apache_license_file() {
+    let parent = tempdir().unwrap();
+    let metadata = ProjectMetadata {
+        description: None,
+        author: None,
+        license: Some("Apache-2.0".to_owned()),
+    };
+
+    let project = create_project_with_metadata(
+        "apache-app",
+        parent.path(),
+        &NewOptions::default(),
+        &metadata,
+    )
+    .unwrap();
+
+    let license = fs::read_to_string(project.join("LICENSE")).unwrap();
+    assert!(license.contains("Apache License"), "{license}");
+    assert!(license.contains("Version 2.0, January 2004"), "{license}");
+}
+
+#[test]
+fn does_not_generate_license_files_for_other_spdx_names() {
+    let parent = tempdir().unwrap();
+    let metadata = ProjectMetadata {
+        description: None,
+        author: None,
+        license: Some("BSD-3-Clause".to_owned()),
+    };
+
+    let project =
+        create_project_with_metadata("bsd-app", parent.path(), &NewOptions::default(), &metadata)
+            .unwrap();
+
+    assert!(!project.join("LICENSE").exists());
+}
+
+#[test]
+fn plans_license_file_without_writing() {
+    let parent = tempdir().unwrap();
+    let metadata = ProjectMetadata {
+        description: None,
+        author: None,
+        license: Some("MIT".to_owned()),
+    };
+
+    let plan = plan_project("mit-app", parent.path(), &NewOptions::default(), &metadata).unwrap();
+
+    assert!(!plan.directory().exists());
+    assert!(
+        plan.files()
+            .iter()
+            .any(|file| file.path() == Path::new("LICENSE"))
+    );
+}
+
+#[test]
 fn scaffolds_github_ci_workflow() {
     let parent = tempdir().unwrap();
     let templates = ProjectTemplates { ci: true };
