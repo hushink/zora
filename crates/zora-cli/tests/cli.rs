@@ -220,6 +220,42 @@ fn adds_command_to_generated_project() {
 }
 
 #[test]
+fn adds_nested_command_to_generated_project() {
+    let directory = tempdir().unwrap();
+    let created = zora()
+        .current_dir(directory.path())
+        .args(["new", "demo-app"])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", stderr(&created));
+
+    let parent = zora()
+        .current_dir(directory.path().join("demo-app"))
+        .args(["add", "deploy"])
+        .output()
+        .unwrap();
+    assert!(parent.status.success(), "{}", stderr(&parent));
+
+    let output = zora()
+        .current_dir(directory.path().join("demo-app"))
+        .args(["add", "deploy:status", "--about", "Show deployment status"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let main = fs::read_to_string(directory.path().join("demo-app/src/main.rs")).unwrap();
+    assert!(
+        main.contains(".configure_subcommand(\"deploy\", |command| {"),
+        "{main}"
+    );
+    assert!(main.contains("zora::Command::new(\"status\")"), "{main}");
+
+    let parent = main.find("zora::Command::new(\"deploy\")").unwrap();
+    let configure = main.find(".configure_subcommand(\"deploy\"").unwrap();
+    assert!(parent < configure, "{main}");
+}
+
+#[test]
 fn add_reports_missing_project() {
     let directory = tempdir().unwrap();
     let output = zora()

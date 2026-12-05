@@ -1,7 +1,7 @@
 use std::fs;
 
 use tempfile::tempdir;
-use zora_cli::{AddOptions, NewOptions, add_command, create_project};
+use zora_cli::{AddOptions, NewOptions, add_command, add_command_path, create_project};
 
 fn scaffold(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let parent = tempdir().unwrap();
@@ -49,6 +49,57 @@ fn adds_root_command_to_builder_project() {
     let main = fs::read_to_string(project.join("src/main.rs")).unwrap();
     assert!(main.contains("zora::Command::new(\"deploy\")"), "{main}");
     assert!(main.contains(".about(\"deploy command\")"), "{main}");
+}
+
+#[test]
+fn adds_nested_command_under_a_parent() {
+    let (_parent, project) = scaffold("demo-app");
+    add_command("deploy", &project, &AddOptions::default()).unwrap();
+
+    let path = add_command_path(
+        &["deploy".to_owned(), "status".to_owned()],
+        &project,
+        &AddOptions {
+            about: Some("Show deployment status".to_owned()),
+        },
+    )
+    .unwrap();
+
+    assert_eq!(path, project.join("src/main.rs"));
+    let main = fs::read_to_string(&path).unwrap();
+    assert!(
+        main.contains(".configure_subcommand(\"deploy\", |command| {"),
+        "{main}"
+    );
+    assert!(main.contains("command.subcommand("), "{main}");
+    assert!(main.contains("zora::Command::new(\"status\")"), "{main}");
+    assert!(
+        main.contains(".about(\"Show deployment status\")"),
+        "{main}"
+    );
+
+    let parent = main.find("zora::Command::new(\"deploy\")").unwrap();
+    let configure = main.find(".configure_subcommand(\"deploy\"").unwrap();
+    assert!(parent < configure, "{main}");
+}
+
+#[test]
+fn rejects_command_paths_deeper_than_one_parent() {
+    let (_parent, project) = scaffold("demo-app");
+
+    let error = add_command_path(
+        &["one".to_owned(), "two".to_owned(), "three".to_owned()],
+        &project,
+        &AddOptions::default(),
+    )
+    .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("deeper than one parent are not supported"),
+        "{error}"
+    );
 }
 
 #[test]

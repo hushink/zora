@@ -111,9 +111,9 @@ zora add deploy --about "部署应用"
 同时作为应用的 about 文本；`--ci` 会额外生成 `.github/workflows/ci.yml`；`--dry-run` 只打印文件计划，
 不写入磁盘。生成的项目依赖当前 zora 发布线。
 
-在生成的项目内运行 `zora add <name>` 可追加根级子命令。命令会插入到
-`src/main.rs` 的 `// zora:add-commands` 标记处；暂不支持 `parent:child`
-形式的嵌套路径。
+在生成的项目内运行 `zora add <name>` 可追加子命令；`zora add parent:child`
+可在已有父命令下添加一层嵌套命令。命令会插入到 `src/main.rs` 的
+`// zora:add-commands` 标记之后、`.run()` 之前。
 
 ## Shell 补全
 

@@ -129,7 +129,15 @@ fn main() -> zora::ExitCode {
                         .map(PathBuf::as_path)
                         .unwrap_or_else(|| Path::new("."));
 
-                    match zora_cli::add_command(&name.to_string_lossy(), directory, &options) {
+                    let name = name.to_string_lossy().into_owned();
+                    let path: Vec<String> = name.split(':').map(str::to_owned).collect();
+                    let result = if path.len() == 1 {
+                        zora_cli::add_command(&path[0], directory, &options)
+                    } else {
+                        zora_cli::add_command_path(&path, directory, &options)
+                    };
+
+                    match result {
                         Ok(path) => {
                             println!("Added command to {}", path.display());
                             Ok(())
