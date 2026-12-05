@@ -318,6 +318,9 @@ Markdown, man pages, and YAML, `zora-derive` maps structs and enums onto command
 trees, and `zora-cli` scaffolds new projects.
 
 Criterion benchmarks cover parsing and help rendering (`cargo bench -p zora`).
+Dependency licenses, advisories, and sources are checked with `cargo deny check`
+(configured in `deny.toml`), and Dependabot keeps Cargo and GitHub Actions
+dependencies current.
 
 Releases are automated with release-plz and crates.io trusted publishing; see
 [RELEASING.md](RELEASING.md) for the repository setup and release flow.
