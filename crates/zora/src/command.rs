@@ -14,6 +14,10 @@ fn flag_long_names(flag: &Flag) -> impl Iterator<Item = &str> {
     std::iter::once(flag.name.as_str()).chain(flag.aliases.iter().map(String::as_str))
 }
 
+fn normalized_flag_name(name: &str) -> String {
+    name.replace('_', "-")
+}
+
 pub(crate) fn name_matches(case_insensitive: bool, candidate: &str, name: &str) -> bool {
     if case_insensitive {
         candidate.eq_ignore_ascii_case(name)
@@ -71,12 +75,15 @@ pub struct Command {
     pub(crate) suggestions_min_distance: usize,
     pub(crate) prefix_matching: bool,
     pub(crate) case_insensitive: bool,
+    pub(crate) traverse_children: bool,
+    pub(crate) normalize_flag_names: bool,
     pub(crate) silence_errors: bool,
     pub(crate) silence_usage: bool,
     pub(crate) error_prefix: String,
     pub(crate) disable_flag_parsing: bool,
     pub(crate) allow_unknown_flags: bool,
     pub(crate) ignore_unknown_flags: bool,
+    pub(crate) allow_external_subcommands: bool,
     pub(crate) aliases: Vec<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -228,12 +235,15 @@ impl Command {
             suggestions_min_distance: 2,
             prefix_matching: false,
             case_insensitive: false,
+            traverse_children: false,
+            normalize_flag_names: false,
             silence_errors: false,
             silence_usage: false,
             error_prefix: "error:".to_owned(),
             disable_flag_parsing: false,
             allow_unknown_flags: false,
             ignore_unknown_flags: false,
+            allow_external_subcommands: false,
             aliases: Vec::new(),
             hidden: false,
             deprecated: None,
@@ -482,6 +492,16 @@ impl Command {
         self
     }
 
+    /// Captures unknown subcommands and their remaining arguments for
+    /// passthrough.
+    ///
+    /// The external subcommand name and raw arguments are available through
+    /// [`crate::Matches::external_subcommand`].
+    pub fn allow_external_subcommands(mut self) -> Self {
+        self.allow_external_subcommands = true;
+        self
+    }
+
     /// Sets the maximum edit distance for did-you-mean suggestions.
     pub fn suggestions_min_distance(mut self, distance: usize) -> Self {
         self.suggestions_min_distance = distance;
@@ -497,6 +517,21 @@ impl Command {
     /// Enables case-insensitive matching for subcommand names and aliases.
     pub fn enable_case_insensitive(mut self) -> Self {
         self.case_insensitive = true;
+        self
+    }
+
+    /// Makes this command's local flags available while parsing descendants.
+    ///
+    /// Persistent flags are inherited regardless of this setting.
+    pub fn traverse_children(mut self) -> Self {
+        self.traverse_children = true;
+        self
+    }
+
+    /// Treats underscores and hyphens as equivalent in long flag names and
+    /// aliases.
+    pub fn enable_flag_normalization(mut self) -> Self {
+        self.normalize_flag_names = true;
         self
     }
 
@@ -1080,6 +1115,7 @@ impl Command {
 
     fn validate_flags(&self, path: &[String], inherited: &[&Flag]) -> Result<(), BuildError> {
         let mut seen_long = HashSet::new();
+        let mut seen_normalized: HashSet<String> = HashSet::new();
         let mut seen_short = HashSet::new();
         for flag in self.flags.iter().chain(self.persistent_flags.iter()) {
             if flag.name.is_empty() {
@@ -1124,6 +1160,17 @@ impl Command {
                     format!("duplicate flag '--{}'", flag.name),
                 ));
             }
+            if self.normalize_flag_names
+                && !seen_normalized.insert(normalized_flag_name(&flag.name))
+            {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "flag '--{}' conflicts with another flag after name normalization",
+                        flag.name
+                    ),
+                ));
+            }
             for alias in &flag.aliases {
                 if alias.is_empty() {
                     return Err(BuildError::new(path, "flag alias cannot be empty"));
@@ -1154,6 +1201,15 @@ impl Command {
                 }
                 if !seen_long.insert(alias.as_str()) {
                     return Err(BuildError::new(path, format!("duplicate flag '--{alias}'")));
+                }
+                if self.normalize_flag_names && !seen_normalized.insert(normalized_flag_name(alias))
+                {
+                    return Err(BuildError::new(
+                        path,
+                        format!(
+                            "flag alias '--{alias}' conflicts with another flag after name normalization"
+                        ),
+                    ));
                 }
             }
             if let Some(short) = flag.short
@@ -1229,7 +1285,12 @@ impl Command {
             }
             for inherited_flag in inherited {
                 if flag_long_names(flag).any(|name| {
-                    flag_long_names(inherited_flag).any(|inherited_name| inherited_name == name)
+                    flag_long_names(inherited_flag).any(|inherited_name| {
+                        inherited_name == name
+                            || (self.normalize_flag_names
+                                && normalized_flag_name(name)
+                                    == normalized_flag_name(inherited_name))
+                    })
                 }) {
                     return Err(BuildError::new(
                         path,
@@ -1260,7 +1321,7 @@ impl Command {
         path: &[String],
         inherited: &[&Flag],
     ) -> Result<(), BuildError> {
-        let mut known: HashMap<&str, &str> = HashMap::new();
+        let mut known: HashMap<String, &str> = HashMap::new();
         for flag in self
             .flags
             .iter()
@@ -1268,7 +1329,10 @@ impl Command {
             .chain(inherited.iter().copied())
         {
             for name in flag_long_names(flag) {
-                known.insert(name, flag.name.as_str());
+                known.insert(name.to_owned(), flag.name.as_str());
+                if self.normalize_flag_names {
+                    known.insert(normalized_flag_name(name), flag.name.as_str());
+                }
             }
         }
 
@@ -1281,7 +1345,12 @@ impl Command {
                         format!("flag '--{}' has an empty override target", flag.name),
                     ));
                 }
-                let Some(canonical) = known.get(target.as_str()).copied() else {
+                let lookup = if self.normalize_flag_names {
+                    normalized_flag_name(target)
+                } else {
+                    target.clone()
+                };
+                let Some(canonical) = known.get(lookup.as_str()).copied() else {
                     return Err(BuildError::new(
                         path,
                         format!("flag '--{}' overrides unknown flag '--{target}'", flag.name),
@@ -1344,7 +1413,7 @@ impl Command {
         path: &[String],
         inherited: &[&Flag],
     ) -> Result<(), BuildError> {
-        let mut known: HashMap<&str, &str> = HashMap::new();
+        let mut known: HashMap<String, &str> = HashMap::new();
         for flag in self
             .flags
             .iter()
@@ -1352,7 +1421,10 @@ impl Command {
             .chain(inherited.iter().copied())
         {
             for name in flag_long_names(flag) {
-                known.insert(name, flag.name.as_str());
+                known.insert(name.to_owned(), flag.name.as_str());
+                if self.normalize_flag_names {
+                    known.insert(normalized_flag_name(name), flag.name.as_str());
+                }
             }
         }
 
@@ -1370,7 +1442,12 @@ impl Command {
             }
             let mut seen = HashSet::new();
             for name in group {
-                let Some(canonical) = known.get(name.as_str()).copied() else {
+                let lookup = if self.normalize_flag_names {
+                    normalized_flag_name(name)
+                } else {
+                    name.clone()
+                };
+                let Some(canonical) = known.get(lookup.as_str()).copied() else {
                     return Err(BuildError::new(
                         path,
                         format!("flag constraint references unknown flag '--{name}'"),

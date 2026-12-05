@@ -53,6 +53,7 @@ pub struct Matches {
     pub(crate) flags: HashMap<String, Vec<ParsedValue>>,
     pub(crate) positionals: HashMap<String, Vec<OsString>>,
     pub(crate) args_len_at_dash: Option<usize>,
+    pub(crate) external_subcommand: Option<(String, Vec<OsString>)>,
 }
 
 impl Matches {
@@ -162,6 +163,13 @@ impl Matches {
     /// Returns every value of a positional argument, in command-line order.
     pub fn get_positional_many(&self, name: &str) -> &[OsString] {
         self.positionals.get(name).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Returns the captured external subcommand and its raw arguments.
+    pub fn external_subcommand(&self) -> Option<(&str, &[OsString])> {
+        self.external_subcommand
+            .as_ref()
+            .map(|(name, args)| (name.as_str(), args.as_slice()))
     }
 
     /// Returns the number of positional arguments before a `--` terminator.

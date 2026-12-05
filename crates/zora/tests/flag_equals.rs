@@ -40,6 +40,77 @@ fn require_equals_rejects_separate_values() {
 }
 
 #[test]
+fn require_equals_applies_to_short_flags() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("port", ValueParser::u16())
+                .short('p')
+                .require_equals(),
+        )
+        .action(|_| Ok(()));
+
+    assert_eq!(
+        parse_port(&command, &["app", "-p=8080"]).unwrap(),
+        Some(8080)
+    );
+
+    let attached = command.try_parse_from(["app", "-p8080"]).unwrap_err();
+    assert!(
+        attached
+            .to_string()
+            .contains("requires a value in the form '-p=<value>'"),
+        "{attached}"
+    );
+
+    let missing = command.try_parse_from(["app", "-p"]).unwrap_err();
+    assert!(
+        missing
+            .to_string()
+            .contains("requires a value in the form '-p=<value>'"),
+        "{missing}"
+    );
+}
+
+#[test]
+fn require_equals_short_flags_use_default_missing_values() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("color", ValueParser::string())
+                .short('c')
+                .require_equals()
+                .default_missing_value("auto")
+                .possible_values(["auto", "never"]),
+        )
+        .action(|_| Ok(()));
+
+    match command.try_parse_from(["app", "-c"]).unwrap() {
+        Parsed::Run(invocation) => {
+            assert_eq!(
+                invocation.matches().get_one::<String>("color"),
+                Some(&"auto".to_owned())
+            );
+        }
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}
+
+#[test]
+fn require_equals_short_flags_are_not_pending_in_completion() {
+    let command = Command::new("app")
+        .flag(
+            Flag::new("port", ValueParser::u16())
+                .short('p')
+                .require_equals()
+                .possible_values(["80", "81"]),
+        )
+        .action(|_| Ok(()));
+
+    let result = command.complete_from(["-p", ""].map(OsString::from));
+
+    assert!(result.candidates().is_empty(), "{:?}", result.candidates());
+}
+
+#[test]
 fn require_equals_uses_default_missing_values() {
     let command = Command::new("app")
         .flag(
