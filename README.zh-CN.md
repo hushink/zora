@@ -100,6 +100,7 @@ zora new my-app --builder
 zora new my-app --git
 zora new my-app --path ./services
 zora new my-app --description "部署助手" --author "Ada" --license MIT
+zora new my-app --ci
 zora new my-app --dry-run
 zora add deploy
 zora add deploy --about "部署应用"
@@ -107,8 +108,8 @@ zora add deploy --about "部署应用"
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
 `--description`、`--author`、`--license` 会写入 `Cargo.toml`，description
-同时作为应用的 about 文本；`--dry-run` 只打印文件计划，不写入磁盘。
-生成的项目依赖当前 zora 发布线。
+同时作为应用的 about 文本；`--ci` 会额外生成 `.github/workflows/ci.yml`；`--dry-run` 只打印文件计划，
+不写入磁盘。生成的项目依赖当前 zora 发布线。
 
 在生成的项目内运行 `zora add <name>` 可追加根级子命令。命令会插入到
 `src/main.rs` 的 `// zora:add-commands` 标记处；暂不支持 `parent:child`

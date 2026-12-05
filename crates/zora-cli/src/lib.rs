@@ -15,6 +15,7 @@ const MAIN_DERIVE: &str = include_str!("templates/main_derive.rs.tpl");
 const MAIN_BUILDER: &str = include_str!("templates/main_builder.rs.tpl");
 const README: &str = include_str!("templates/README.md.tpl");
 const GITIGNORE: &str = include_str!("templates/gitignore.tpl");
+const GITHUB_CI: &str = include_str!("templates/github_ci.yml.tpl");
 
 /// Options for scaffolding a new project.
 #[derive(Debug, Clone, Copy, Default)]
@@ -23,6 +24,13 @@ pub struct NewOptions {
     pub builder: bool,
     /// Initialize a git repository in the new project.
     pub git: bool,
+}
+
+/// Optional project templates.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProjectTemplates {
+    /// Generate a GitHub Actions CI workflow.
+    pub ci: bool,
 }
 
 /// Options for adding a command to an existing project.
@@ -166,10 +174,27 @@ pub fn plan_project(
     options: &NewOptions,
     metadata: &ProjectMetadata,
 ) -> std::io::Result<ProjectPlan> {
+    plan_project_with_templates(
+        name,
+        parent,
+        options,
+        metadata,
+        &ProjectTemplates::default(),
+    )
+}
+
+/// Plans a new project with optional templates without creating any files.
+pub fn plan_project_with_templates(
+    name: &str,
+    parent: &Path,
+    options: &NewOptions,
+    metadata: &ProjectMetadata,
+    templates: &ProjectTemplates,
+) -> std::io::Result<ProjectPlan> {
     let directory = project_directory(name, parent)?;
     Ok(ProjectPlan {
         directory,
-        files: project_files(name, options, metadata),
+        files: project_files(name, options, metadata, templates),
     })
 }
 
@@ -185,11 +210,28 @@ pub fn create_project_with_metadata(
     options: &NewOptions,
     metadata: &ProjectMetadata,
 ) -> std::io::Result<PathBuf> {
+    create_project_with_templates(
+        name,
+        parent,
+        options,
+        metadata,
+        &ProjectTemplates::default(),
+    )
+}
+
+/// Creates a new project in `parent/name` with package metadata and templates.
+pub fn create_project_with_templates(
+    name: &str,
+    parent: &Path,
+    options: &NewOptions,
+    metadata: &ProjectMetadata,
+    templates: &ProjectTemplates,
+) -> std::io::Result<PathBuf> {
     let directory = project_directory(name, parent)?;
 
     fs::create_dir_all(directory.join("src"))?;
 
-    let result = write_project(name, &directory, options, metadata);
+    let result = write_project(name, &directory, options, metadata, templates);
     if result.is_err() {
         let _ = fs::remove_dir_all(&directory);
         return result.map(|()| directory);
@@ -220,8 +262,9 @@ fn write_project(
     directory: &Path,
     options: &NewOptions,
     metadata: &ProjectMetadata,
+    templates: &ProjectTemplates,
 ) -> io::Result<()> {
-    for file in project_files(name, options, metadata) {
+    for file in project_files(name, options, metadata, templates) {
         let path = directory.join(file.path());
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -231,7 +274,12 @@ fn write_project(
     Ok(())
 }
 
-fn project_files(name: &str, options: &NewOptions, metadata: &ProjectMetadata) -> Vec<ProjectFile> {
+fn project_files(
+    name: &str,
+    options: &NewOptions,
+    metadata: &ProjectMetadata,
+    templates: &ProjectTemplates,
+) -> Vec<ProjectFile> {
     let cargo = if options.builder {
         CARGO_BUILDER
     } else {
@@ -248,7 +296,7 @@ fn project_files(name: &str, options: &NewOptions, metadata: &ProjectMetadata) -
         .clone()
         .unwrap_or_else(|| format!("{name} command-line application"));
 
-    vec![
+    let mut files = vec![
         ProjectFile {
             path: PathBuf::from("Cargo.toml"),
             contents: cargo
@@ -270,7 +318,16 @@ fn project_files(name: &str, options: &NewOptions, metadata: &ProjectMetadata) -
             path: PathBuf::from(".gitignore"),
             contents: GITIGNORE.to_owned(),
         },
-    ]
+    ];
+
+    if templates.ci {
+        files.push(ProjectFile {
+            path: PathBuf::from(".github/workflows/ci.yml"),
+            contents: GITHUB_CI.to_owned(),
+        });
+    }
+
+    files
 }
 
 fn package_metadata(metadata: &ProjectMetadata) -> String {

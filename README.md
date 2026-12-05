@@ -113,6 +113,7 @@ zora new my-app --builder
 zora new my-app --git
 zora new my-app --path ./services
 zora new my-app --description "Deploy helper" --author "Ada" --license MIT
+zora new my-app --ci
 zora new my-app --dry-run
 zora add deploy
 zora add deploy --about "Deploy application"
@@ -121,6 +122,7 @@ zora add deploy --about "Deploy application"
 The default template uses `zora-derive`; `--builder` generates a builder-style
 example instead. `--description`, `--author`, and `--license` are written to
 `Cargo.toml`, and the description also becomes the application's about text.
+`--ci` adds a GitHub Actions workflow at `.github/workflows/ci.yml`.
 `--dry-run` prints the file plan without creating anything. Generated projects
 depend on the current zora release line.
 

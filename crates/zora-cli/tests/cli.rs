@@ -245,6 +245,44 @@ fn help_lists_add_command() {
 }
 
 #[test]
+fn scaffolds_github_ci_workflow() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "ci-app", "--ci"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let workflow =
+        fs::read_to_string(directory.path().join("ci-app/.github/workflows/ci.yml")).unwrap();
+    assert!(workflow.contains("name: CI"), "{workflow}");
+    assert!(workflow.contains("cargo test --all-features"), "{workflow}");
+}
+
+#[test]
+fn dry_run_lists_ci_workflow() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "ci-app", "--dry-run", "--ci"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("ci.yml"), "{}", stdout(&output));
+    assert!(!directory.path().join("ci-app").exists());
+}
+
+#[test]
+fn help_lists_ci_flag() {
+    let output = zora().args(["help", "new"]).output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("--ci"), "{}", stdout(&output));
+}
+
+#[test]
 fn help_lists_dry_run_flag() {
     let output = zora().args(["help", "new"]).output().unwrap();
 
