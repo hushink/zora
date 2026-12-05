@@ -256,6 +256,37 @@ fn adds_nested_command_to_generated_project() {
 }
 
 #[test]
+fn adds_deeply_nested_command_to_generated_project() {
+    let directory = tempdir().unwrap();
+    let created = zora()
+        .current_dir(directory.path())
+        .args(["new", "demo-app"])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", stderr(&created));
+
+    for name in ["one", "one:two", "one:two:three"] {
+        let output = zora()
+            .current_dir(directory.path().join("demo-app"))
+            .args(["add", name])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{name}: {}", stderr(&output));
+    }
+
+    let main = fs::read_to_string(directory.path().join("demo-app/src/main.rs")).unwrap();
+    assert!(
+        main.contains(".configure_subcommand(\"one\", |command| {"),
+        "{main}"
+    );
+    assert!(
+        main.contains(".configure_subcommand(\"two\", |command| {"),
+        "{main}"
+    );
+    assert!(main.contains("zora::Command::new(\"three\")"), "{main}");
+}
+
+#[test]
 fn add_reports_missing_project() {
     let directory = tempdir().unwrap();
     let output = zora()
@@ -278,6 +309,42 @@ fn help_lists_add_command() {
 
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(stdout(&output).contains("add"), "{}", stdout(&output));
+}
+
+#[test]
+fn scaffolds_mit_license_file_from_metadata_flags() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args([
+            "new",
+            "mit-app",
+            "--license",
+            "MIT",
+            "--author",
+            "Ada Lovelace",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let license = fs::read_to_string(directory.path().join("mit-app/LICENSE")).unwrap();
+    assert!(license.contains("MIT License"), "{license}");
+    assert!(license.contains("Ada Lovelace"), "{license}");
+}
+
+#[test]
+fn dry_run_lists_apache_license_file() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args(["new", "apache-app", "--dry-run", "--license", "Apache-2.0"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("LICENSE"), "{}", stdout(&output));
+    assert!(!directory.path().join("apache-app").exists());
 }
 
 #[test]

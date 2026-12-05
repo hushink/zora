@@ -5,7 +5,7 @@
 
 一个参考 cobra、面向 Rust 的现代命令行框架。
 
-[English](README.md)
+[English](README.md) · [用户指南](GUIDE.zh-CN.md) · [English guide](GUIDE.md)
 
 zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置参数，解析、帮助、
 错误、补全与生命周期钩子交给 zora。它是 Rust 原生设计，而不是 cobra 的逐行移植。
@@ -108,12 +108,13 @@ zora add deploy --about "部署应用"
 
 默认模板使用 `zora-derive`；`--builder` 生成 builder 风格示例。
 `--description`、`--author`、`--license` 会写入 `Cargo.toml`，description
-同时作为应用的 about 文本；`--ci` 会额外生成 `.github/workflows/ci.yml`；`--dry-run` 只打印文件计划，
-不写入磁盘。生成的项目依赖当前 zora 发布线。
+同时作为应用的 about 文本；`--license MIT` 与 `--license Apache-2.0` 还会
+生成 `LICENSE` 文件；`--ci` 会额外生成 `.github/workflows/ci.yml`；
+`--dry-run` 只打印文件计划，不写入磁盘。生成的项目依赖当前 zora 发布线。
 
-在生成的项目内运行 `zora add <name>` 可追加子命令；`zora add parent:child`
-可在已有父命令下添加一层嵌套命令。命令会插入到 `src/main.rs` 的
-`// zora:add-commands` 标记之后、`.run()` 之前。
+在生成的项目内运行 `zora add <name>` 可追加子命令；
+`zora add parent:child:leaf` 可在已有父命令下添加任意深度的命令。命令会插入到
+`src/main.rs` 的 `// zora:add-commands` 标记之后、`.run()` 之前。
 
 ## Shell 补全
 
@@ -183,6 +184,7 @@ async fn main() -> zora::ExitCode {
 `#[zora(value_delimiter = ',')]` 按分隔符拆分取值，
 `#[zora(deprecated = "...")]` 标记命令或 flag 为 deprecated，
 `#[zora(alias = "...")]` 在结构体/枚举上添加命令别名，在字段上添加长 flag 别名，
+`#[zora(overrides_with = "...")]` 声明互斥且最后出现者生效的 flag，
 `#[zora(require_equals)]` 要求 flag 使用 `--flag=<value>` 形式，
 `#[zora(allow_hyphen_values)]` 允许位置参数接受以 `-` 开头的值，
 `#[zora(hide_default_value)]`、`#[zora(hide_env)]`、
@@ -306,7 +308,8 @@ Command::new("app")
     .action(|_| Ok(()));
 ```
 
-flag 可通过 `.require_equals()` 要求 `--flag=<value>` 形式；位置参数可通过
+flag 可通过 `.require_equals()` 要求 `--flag=<value>` 形式，通过
+`.overrides_with("other")` 声明互斥且最后出现者生效；位置参数可通过
 `.allow_hyphen_values()` 接受以 `-` 开头的值。可用 `.hide_default_value()`、
 `.hide_env()`、`.hide_possible_values()`、`.hide_aliases()` 隐藏人类可读输出中的
 flag 细节。

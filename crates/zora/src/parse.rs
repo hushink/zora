@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 
 use crate::command::{name_has_prefix, name_matches, subcommand_matches};
@@ -79,6 +79,8 @@ impl Command {
         let mut warnings: Vec<String> = Vec::new();
         let mut after_terminator = false;
         let mut args_len_at_dash: Option<usize> = None;
+        let mut flag_order: HashMap<String, usize> = HashMap::new();
+        let mut flag_order_counter = 0usize;
 
         while let Some(token) = argv.next() {
             if current.disable_flag_parsing {
@@ -169,6 +171,7 @@ impl Command {
                 };
                 insert_flag_value(&mut flag_values, flag, raw, ValueSource::CommandLine)
                     .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
+                record_flag_order(&mut flag_order, &mut flag_order_counter, flag);
             } else if text.starts_with('-') && text.len() > 1 {
                 if text == "-h"
                     && current.help_flag_enabled
@@ -195,10 +198,16 @@ impl Command {
                 } else if current.ignore_unknown_flags && !resolvable {
                     continue;
                 } else {
-                    parse_shorthands(text, current, &inherited, &mut argv, &mut flag_values)
-                        .map_err(|error| {
-                            flag_error(self, &path, current, attach_path(error, &path))
-                        })?;
+                    parse_shorthands(
+                        text,
+                        current,
+                        &inherited,
+                        &mut argv,
+                        &mut flag_values,
+                        &mut flag_order,
+                        &mut flag_order_counter,
+                    )
+                    .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
                 }
             } else {
                 if positional_tokens.is_empty()
@@ -439,6 +448,8 @@ impl Command {
             }
         }
 
+        apply_flag_overrides(current, &inherited, &mut flag_values, &flag_order);
+
         check_flag_constraints(current, &inherited, &flag_values)
             .map_err(|error| flag_error(self, &path, current, attach_path(error, &path)))?;
 
@@ -639,6 +650,8 @@ fn parse_shorthands<'a, I>(
     inherited: &[&'a Flag],
     argv: &mut I,
     values: &mut HashMap<String, Vec<ParsedValue>>,
+    order: &mut HashMap<String, usize>,
+    order_counter: &mut usize,
 ) -> std::result::Result<(), Error>
 where
     I: Iterator<Item = OsString>,
@@ -659,6 +672,7 @@ where
                 argv.next().ok_or_else(|| missing_value(flag))?
             };
             insert_flag_value(values, flag, raw, ValueSource::CommandLine)?;
+            record_flag_order(order, order_counter, flag);
             return Ok(());
         }
         insert_flag_value(
@@ -667,8 +681,78 @@ where
             OsString::from("true"),
             ValueSource::CommandLine,
         )?;
+        record_flag_order(order, order_counter, flag);
     }
     Ok(())
+}
+
+fn record_flag_order(order: &mut HashMap<String, usize>, counter: &mut usize, flag: &Flag) {
+    *counter += 1;
+    order.insert(flag.name.clone(), *counter);
+}
+
+fn apply_flag_overrides(
+    current: &Command,
+    inherited: &[&Flag],
+    values: &mut HashMap<String, Vec<ParsedValue>>,
+    order: &HashMap<String, usize>,
+) {
+    let flags: Vec<&Flag> = current
+        .flags
+        .iter()
+        .chain(current.persistent_flags.iter())
+        .chain(inherited.iter().copied())
+        .collect();
+    let mut adjacency: HashMap<&str, Vec<&str>> = HashMap::new();
+    for flag in &flags {
+        adjacency.entry(flag.name.as_str()).or_default();
+        for target in &flag.overrides {
+            if let Some(target_flag) = find_flag(current, inherited, target) {
+                adjacency
+                    .entry(flag.name.as_str())
+                    .or_default()
+                    .push(target_flag.name.as_str());
+                adjacency
+                    .entry(target_flag.name.as_str())
+                    .or_default()
+                    .push(flag.name.as_str());
+            }
+        }
+    }
+
+    let names: Vec<&str> = adjacency.keys().copied().collect();
+    let mut visited: HashSet<&str> = HashSet::new();
+    for name in names {
+        if !visited.insert(name) {
+            continue;
+        }
+        let mut component = Vec::new();
+        let mut stack = vec![name];
+        while let Some(node) = stack.pop() {
+            component.push(node);
+            if let Some(neighbors) = adjacency.get(node) {
+                for neighbor in neighbors {
+                    if visited.insert(neighbor) {
+                        stack.push(neighbor);
+                    }
+                }
+            }
+        }
+
+        let winner = component
+            .iter()
+            .filter_map(|node| order.get(*node).map(|position| (*node, *position)))
+            .max_by_key(|(_, position)| *position)
+            .map(|(node, _)| node);
+        let Some(winner) = winner else {
+            continue;
+        };
+        for member in component {
+            if member != winner {
+                values.remove(member);
+            }
+        }
+    }
 }
 
 fn insert_flag_value(

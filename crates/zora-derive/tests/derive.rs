@@ -264,6 +264,28 @@ fn hides_flag_details_from_derive() {
 }
 
 #[test]
+fn builds_overriding_flags() {
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(name = "app")]
+    struct App {
+        #[zora(overrides_with = "yaml")]
+        json: bool,
+        yaml: bool,
+    }
+
+    let command = App::command().action(|_| Ok(()));
+
+    match command.try_parse_from(["app", "--json", "--yaml"]).unwrap() {
+        Parsed::Run(invocation) => {
+            assert!(!invocation.matches().get_flag("json"));
+            assert!(invocation.matches().get_flag("yaml"));
+        }
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    }
+}
+
+#[test]
 fn derived_tree_runs_after_attaching_actions() {
     let command = App::command()
         .configure_subcommand("serve", |command| command.action(|_| Ok(())))

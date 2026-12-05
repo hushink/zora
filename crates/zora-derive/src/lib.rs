@@ -86,6 +86,7 @@ struct FieldAttrs {
     env: Option<String>,
     value_delimiter: Option<char>,
     deprecated: Option<String>,
+    overrides_with: Vec<String>,
     help_group: Option<String>,
     annotations: Vec<(String, String)>,
     value_parser: Option<syn::Expr>,
@@ -370,6 +371,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.hidden
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
+            || !attrs.overrides_with.is_empty()
             || attrs.help_group.is_some()
             || !attrs.aliases.is_empty()
             || !attrs.annotations.is_empty()
@@ -407,6 +409,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.hide_possible_values
             || attrs.hide_aliases
             || attrs.hidden
+            || !attrs.overrides_with.is_empty()
             || attrs.env.is_some()
             || attrs.value_delimiter.is_some()
             || attrs.deprecated.is_some()
@@ -450,6 +453,7 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.hide_env
             || attrs.hide_possible_values
             || attrs.hide_aliases
+            || !attrs.overrides_with.is_empty()
             || attrs.help_group.is_some()
             || !attrs.aliases.is_empty()
             || !attrs.annotations.is_empty()
@@ -563,6 +567,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     }
     if attrs.hide_aliases {
         expr = quote!(#expr.hide_aliases());
+    }
+    for target in &attrs.overrides_with {
+        let lit = LitStr::new(target, Span::call_site());
+        expr = quote!(#expr.overrides_with(#lit));
     }
     for (key, value) in &attrs.annotations {
         let key = LitStr::new(key, Span::call_site());
@@ -789,6 +797,15 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.value_delimiter = Some(value.value());
             } else if meta.path.is_ident("deprecated") {
                 parsed.deprecated = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("overrides_with") {
+                let value = string_value(&meta)?;
+                parsed.overrides_with.extend(
+                    value
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|target| !target.is_empty())
+                        .map(str::to_owned),
+                );
             } else if meta.path.is_ident("help_group") {
                 parsed.help_group = Some(string_value(&meta)?);
             } else if meta.path.is_ident("annotation") {

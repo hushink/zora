@@ -961,6 +961,7 @@ impl Command {
         }
         self.validate_name_and_subcommands(path)?;
         self.validate_flags(path, inherited)?;
+        self.validate_flag_overrides(path, inherited)?;
         self.validate_flag_groups(path)?;
         self.validate_flag_constraints(path, inherited)?;
         self.validate_positionals(path)?;
@@ -1251,6 +1252,55 @@ impl Command {
             }
         }
 
+        Ok(())
+    }
+
+    fn validate_flag_overrides(
+        &self,
+        path: &[String],
+        inherited: &[&Flag],
+    ) -> Result<(), BuildError> {
+        let mut known: HashMap<&str, &str> = HashMap::new();
+        for flag in self
+            .flags
+            .iter()
+            .chain(self.persistent_flags.iter())
+            .chain(inherited.iter().copied())
+        {
+            for name in flag_long_names(flag) {
+                known.insert(name, flag.name.as_str());
+            }
+        }
+
+        for flag in self.flags.iter().chain(self.persistent_flags.iter()) {
+            let mut seen = HashSet::new();
+            for target in &flag.overrides {
+                if target.is_empty() {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag '--{}' has an empty override target", flag.name),
+                    ));
+                }
+                let Some(canonical) = known.get(target.as_str()).copied() else {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag '--{}' overrides unknown flag '--{target}'", flag.name),
+                    ));
+                };
+                if canonical == flag.name {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag '--{}' cannot override itself", flag.name),
+                    ));
+                }
+                if !seen.insert(canonical) {
+                    return Err(BuildError::new(
+                        path,
+                        format!("flag '--{}' repeats override '--{target}'", flag.name),
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 

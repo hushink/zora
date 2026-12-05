@@ -5,7 +5,7 @@
 
 A modern, cobra-inspired command-line framework for Rust.
 
-[中文文档](README.zh-CN.md)
+[User guide](GUIDE.md) · [中文文档](README.zh-CN.md) · [中文用户指南](GUIDE.zh-CN.md)
 
 zora centers on a **runtime command tree**: build commands, attach flags and
 positionals, and let zora handle parsing, help, errors, completion, and
@@ -122,13 +122,14 @@ zora add deploy --about "Deploy application"
 The default template uses `zora-derive`; `--builder` generates a builder-style
 example instead. `--description`, `--author`, and `--license` are written to
 `Cargo.toml`, and the description also becomes the application's about text.
+`--license MIT` and `--license Apache-2.0` also generate a `LICENSE` file.
 `--ci` adds a GitHub Actions workflow at `.github/workflows/ci.yml`.
 `--dry-run` prints the file plan without creating anything. Generated projects
 depend on the current zora release line.
 
 Run `zora add <name>` inside a generated project to append a subcommand.
-`zora add parent:child` adds a command under an existing parent (one level of
-nesting). Commands are inserted before `.run()` after the
+`zora add parent:child:leaf` adds commands under existing parents at arbitrary
+depth. Commands are inserted before `.run()` after the
 `// zora:add-commands` marker in `src/main.rs`.
 
 ## Shell completion
@@ -208,7 +209,8 @@ or positional help unless an explicit attribute overrides them;
 `#[zora(value_delimiter = ',')]` splits delimited values,
 `#[zora(deprecated = "...")]` marks commands or flags deprecated,
 `#[zora(alias = "...")]` adds a command alias on structs/enums or a long flag
-alias on fields, `#[zora(require_equals)]` requires `--flag=<value>` for a flag,
+alias on fields, `#[zora(overrides_with = "...")]` makes a flag mutually
+overriding, `#[zora(require_equals)]` requires `--flag=<value>` for a flag,
 `#[zora(allow_hyphen_values)]` lets a positional accept hyphen-prefixed values,
 `#[zora(hide_default_value)]`, `#[zora(hide_env)]`,
 `#[zora(hide_possible_values)]`, and `#[zora(hide_aliases)]` hide flag details
@@ -336,10 +338,11 @@ Command::new("app")
     .action(|_| Ok(()));
 ```
 
-Flags can require `--flag=<value>` with `.require_equals()`, and positionals
-can accept values beginning with `-` via `.allow_hyphen_values()`. Hide flag
-details from human-readable output with `.hide_default_value()`,
-`.hide_env()`, `.hide_possible_values()`, and `.hide_aliases()`.
+Flags can require `--flag=<value>` with `.require_equals()`, declare mutual
+last-one-wins behavior with `.overrides_with("other")`, and positionals can
+accept values beginning with `-` via `.allow_hyphen_values()`. Hide flag details
+from human-readable output with `.hide_default_value()`, `.hide_env()`,
+`.hide_possible_values()`, and `.hide_aliases()`.
 
 Subcommands inherit the nearest ancestor `version_template` unless they set
 their own.

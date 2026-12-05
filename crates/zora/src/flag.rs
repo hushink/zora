@@ -27,6 +27,7 @@ pub struct Flag {
     pub(crate) complete_values: Option<crate::completion::CompleteFn>,
     pub(crate) parser: ValueParser,
     pub(crate) annotations: BTreeMap<String, String>,
+    pub(crate) overrides: Vec<String>,
 }
 
 impl Flag {
@@ -66,7 +67,22 @@ impl Flag {
             complete_values: None,
             parser,
             annotations: BTreeMap::new(),
+            overrides: Vec::new(),
         }
+    }
+
+    /// Declares a mutually overriding flag.
+    ///
+    /// When both flags occur on the command line, the last occurrence wins.
+    /// Defaults and environment fallbacks of the overridden flag are discarded.
+    pub fn overrides_with(mut self, name: impl Into<String>) -> Self {
+        self.overrides.push(name.into());
+        self
+    }
+
+    /// Returns the flags this flag overrides.
+    pub fn overrides(&self) -> &[String] {
+        &self.overrides
     }
 
     /// Sets a callback that supplies dynamic completions for this flag's value.
