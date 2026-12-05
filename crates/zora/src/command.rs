@@ -58,6 +58,7 @@ pub struct Command {
     pub(crate) mutually_exclusive: Vec<Vec<String>>,
     pub(crate) groups: Vec<Group>,
     pub(crate) group_id: Option<String>,
+    pub(crate) flag_groups: Vec<Group>,
     pub(crate) annotations: BTreeMap<String, String>,
     pub(crate) duplicate_handler: bool,
     pub(crate) action: Option<Action>,
@@ -209,6 +210,7 @@ impl Command {
             mutually_exclusive: Vec::new(),
             groups: Vec::new(),
             group_id: None,
+            flag_groups: Vec::new(),
             annotations: BTreeMap::new(),
             duplicate_handler: false,
             action: None,
@@ -739,6 +741,17 @@ impl Command {
         self
     }
 
+    /// Adds a heading group for flags in help output.
+    pub fn flag_group(mut self, group: Group) -> Self {
+        self.flag_groups.push(group);
+        self
+    }
+
+    /// Returns the flag help groups.
+    pub fn flag_groups(&self) -> &[Group] {
+        &self.flag_groups
+    }
+
     /// Adds arbitrary metadata to this command.
     pub fn annotation(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.annotations.insert(key.into(), value.into());
@@ -857,6 +870,7 @@ impl Command {
         }
         self.validate_name_and_subcommands(path)?;
         self.validate_flags(path, inherited)?;
+        self.validate_flag_groups(path)?;
         self.validate_flag_constraints(path, inherited)?;
         self.validate_positionals(path)?;
         self.validate_handlers(path)
@@ -1095,6 +1109,41 @@ impl Command {
             }
         }
 
+        Ok(())
+    }
+
+    fn validate_flag_groups(&self, path: &[String]) -> Result<(), BuildError> {
+        let mut ids = HashSet::new();
+        for group in &self.flag_groups {
+            if group.id.is_empty() {
+                return Err(BuildError::new(path, "flag group id cannot be empty"));
+            }
+            if group.heading.is_empty() {
+                return Err(BuildError::new(
+                    path,
+                    format!("flag group '{}' heading cannot be empty", group.id),
+                ));
+            }
+            if !ids.insert(group.id.as_str()) {
+                return Err(BuildError::new(
+                    path,
+                    format!("duplicate flag group '{}'", group.id),
+                ));
+            }
+        }
+        for flag in self.flags.iter().chain(self.persistent_flags.iter()) {
+            if let Some(group_id) = &flag.help_group
+                && !ids.contains(group_id.as_str())
+            {
+                return Err(BuildError::new(
+                    path,
+                    format!(
+                        "flag '--{}' references unknown flag group '{}'",
+                        flag.name, group_id
+                    ),
+                ));
+            }
+        }
         Ok(())
     }
 

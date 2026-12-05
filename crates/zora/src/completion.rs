@@ -71,6 +71,7 @@ impl Directive {
 pub struct CompletionResult {
     candidates: Vec<Candidate>,
     directive: Directive,
+    active_help: Vec<String>,
 }
 
 impl CompletionResult {
@@ -79,7 +80,19 @@ impl CompletionResult {
         Self {
             candidates,
             directive,
+            active_help: Vec::new(),
         }
+    }
+
+    /// Adds an active help message for the shell to display.
+    pub fn with_active_help(mut self, message: impl Into<String>) -> Self {
+        self.active_help.push(message.into());
+        self
+    }
+
+    /// Returns the active help messages.
+    pub fn active_help(&self) -> &[String] {
+        &self.active_help
     }
 
     /// Returns the completion candidates.
@@ -101,6 +114,9 @@ impl CompletionResult {
                 }
                 _ => writeln!(writer, "{}", candidate.value)?,
             }
+        }
+        for message in &self.active_help {
+            writeln!(writer, ":activehelp {message}")?;
         }
         writeln!(writer, "{}", self.directive.as_protocol())?;
         Ok(())
@@ -249,6 +265,7 @@ const BASH_SCRIPT: &str = r#"_ZORA_FUNC_() {
             ':nofilecomp') compopt +o default ;;
             ':default') compopt -o default ;;
             ':error '*) printf '%s\n' "${line#:error }" >&2 ;;
+            ':activehelp '*) printf '%s\n' "${line#:activehelp }" >&2 ;;
             :*) ;;
             *) candidates+=("${line%%$'\t'*}") ;;
         esac
@@ -269,6 +286,7 @@ const ZSH_SCRIPT: &str = r#"_ZORA_FUNC_() {
             ':nospace') nospace=1 ;;
             ':keeporder') keeporder=1 ;;
             ':error '*) print -u2 -- "${line#:error }" ;;
+            ':activehelp '*) _message -r "${line#:activehelp }" ;;
             :*) ;;
             *)
                 value="${line%%$'\t'*}"
@@ -298,6 +316,10 @@ const FISH_SCRIPT: &str = r#"function _ZORA_FUNC_
             echo (string replace -r '^:error ' '' -- $line) >&2
             continue
         end
+        if string match -q ':activehelp *' -- $line
+            echo (string replace -r '^:activehelp ' '' -- $line) >&2
+            continue
+        end
         if string match -q ':*' -- $line
             continue
         end
@@ -314,6 +336,10 @@ const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandNa
     foreach ($line in $out) {
         if ($line.StartsWith(':error ')) {
             Write-Error ($line.Substring(7))
+            continue
+        }
+        if ($line.StartsWith(':activehelp ')) {
+            Write-Host ($line.Substring(12))
             continue
         }
         if ($line.StartsWith(':')) { continue }

@@ -150,3 +150,43 @@ fn help_lists_path_flag() {
     let stdout = stdout(&output);
     assert!(stdout.contains("--path"), "{stdout}");
 }
+
+#[test]
+fn scaffolds_project_with_metadata_flags() {
+    let directory = tempdir().unwrap();
+    let output = zora()
+        .current_dir(directory.path())
+        .args([
+            "new",
+            "meta-app",
+            "--description",
+            "Demo tool",
+            "--author",
+            "Ada Lovelace",
+            "--license",
+            "MIT",
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let project = directory.path().join("meta-app");
+    let cargo = fs::read_to_string(project.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("description = \"Demo tool\""), "{cargo}");
+    assert!(cargo.contains("authors = [\"Ada Lovelace\"]"), "{cargo}");
+    assert!(cargo.contains("license = \"MIT\""), "{cargo}");
+
+    let main = fs::read_to_string(project.join("src/main.rs")).unwrap();
+    assert!(main.contains("about = \"Demo tool\""), "{main}");
+}
+
+#[test]
+fn help_lists_metadata_flags() {
+    let output = zora().args(["help", "new"]).output().unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = stdout(&output);
+    assert!(stdout.contains("--description"), "{stdout}");
+    assert!(stdout.contains("--author"), "{stdout}");
+    assert!(stdout.contains("--license"), "{stdout}");
+}

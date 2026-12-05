@@ -143,6 +143,16 @@ fn run_with_io_writes_completion_script() {
 }
 
 #[test]
+fn scripts_handle_active_help() {
+    let command = Command::new("app").action(|_| Ok(()));
+
+    for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
+        let script = script(&command, shell);
+        assert!(script.contains(":activehelp"), "{shell:?}: {script}");
+    }
+}
+
+#[test]
 fn completion_help_is_available() {
     let command = Command::new("app").action(|_| Ok(()));
 

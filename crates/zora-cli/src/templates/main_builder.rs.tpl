@@ -2,7 +2,7 @@ use zora::{Command, Flag, Positional, ValueParser};
 
 fn main() -> zora::ExitCode {
     Command::new("__NAME__")
-        .about("__NAME__ command-line application")
+        .about("__ABOUT__")
         .version("0.1.0")
         .persistent_flag(
             Flag::new("verbose", ValueParser::bool())

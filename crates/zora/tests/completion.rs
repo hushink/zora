@@ -240,6 +240,20 @@ fn renders_protocol_lines() {
 }
 
 #[test]
+fn renders_active_help_lines() {
+    let result = CompletionResult::new(vec![Candidate::new("serve")], Directive::Default)
+        .with_active_help("choose a command");
+
+    let mut output = Vec::new();
+    result.render_to(&mut output).unwrap();
+
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        "serve\n:activehelp choose a command\n:default\n"
+    );
+}
+
+#[test]
 fn double_underscore_complete_is_handled_by_parser() {
     let command = Command::new("app").subcommand(
         Command::new("serve")

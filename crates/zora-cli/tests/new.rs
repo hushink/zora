@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 
 use tempfile::tempdir;
-use zora_cli::{NewOptions, create_project};
+use zora_cli::{NewOptions, ProjectMetadata, create_project, create_project_with_metadata};
 
 #[test]
 fn scaffolds_derive_project() {
@@ -67,6 +67,72 @@ fn rejects_invalid_project_names() {
             "{name}: {error}"
         );
     }
+}
+
+#[test]
+fn scaffolds_with_package_metadata() {
+    let parent = tempdir().unwrap();
+    let metadata = ProjectMetadata {
+        description: Some("Demo tool".to_owned()),
+        author: Some("Ada Lovelace".to_owned()),
+        license: Some("MIT".to_owned()),
+    };
+
+    let project =
+        create_project_with_metadata("meta-app", parent.path(), &NewOptions::default(), &metadata)
+            .unwrap();
+
+    let cargo = fs::read_to_string(project.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("description = \"Demo tool\""), "{cargo}");
+    assert!(cargo.contains("authors = [\"Ada Lovelace\"]"), "{cargo}");
+    assert!(cargo.contains("license = \"MIT\""), "{cargo}");
+
+    let main = fs::read_to_string(project.join("src/main.rs")).unwrap();
+    assert!(main.contains("about = \"Demo tool\""), "{main}");
+}
+
+#[test]
+fn escapes_package_metadata() {
+    let parent = tempdir().unwrap();
+    let metadata = ProjectMetadata {
+        description: Some("say \"hi\" \\ bye".to_owned()),
+        author: None,
+        license: None,
+    };
+
+    let project = create_project_with_metadata(
+        "escape-app",
+        parent.path(),
+        &NewOptions::default(),
+        &metadata,
+    )
+    .unwrap();
+
+    let cargo = fs::read_to_string(project.join("Cargo.toml")).unwrap();
+    assert!(
+        cargo.contains("description = \"say \\\"hi\\\" \\\\ bye\""),
+        "{cargo}"
+    );
+}
+
+#[test]
+fn scaffolds_against_current_zora_release_line() {
+    let parent = tempdir().unwrap();
+    let project = create_project("version-app", parent.path(), &NewOptions::default()).unwrap();
+    let cargo = fs::read_to_string(project.join("Cargo.toml")).unwrap();
+    let release_line = env!("CARGO_PKG_VERSION")
+        .rsplit_once('.')
+        .map(|(line, _)| line)
+        .unwrap();
+
+    assert!(
+        cargo.contains(&format!("zora = \"{release_line}\"")),
+        "{cargo}"
+    );
+    assert!(
+        cargo.contains(&format!("zora-derive = \"{release_line}\"")),
+        "{cargo}"
+    );
 }
 
 #[test]

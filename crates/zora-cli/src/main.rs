@@ -16,6 +16,21 @@ fn main() -> zora::ExitCode {
                 )
                 .flag(Flag::new("git", ValueParser::bool()).help("Initialize a git repository"))
                 .flag(
+                    Flag::new("description", ValueParser::string())
+                        .value_name("TEXT")
+                        .help("Package description and application about text"),
+                )
+                .flag(
+                    Flag::new("author", ValueParser::string())
+                        .value_name("NAME")
+                        .help("Package author"),
+                )
+                .flag(
+                    Flag::new("license", ValueParser::string())
+                        .value_name("SPDX")
+                        .help("SPDX license identifier"),
+                )
+                .flag(
                     Flag::new("path", ValueParser::path())
                         .value_name("DIR")
                         .help("Create the project inside this directory"),
@@ -29,6 +44,11 @@ fn main() -> zora::ExitCode {
                         builder: ctx.matches.get_flag("builder"),
                         git: ctx.matches.get_flag("git"),
                     };
+                    let metadata = zora_cli::ProjectMetadata {
+                        description: ctx.matches.get_one::<String>("description").cloned(),
+                        author: ctx.matches.get_one::<String>("author").cloned(),
+                        license: ctx.matches.get_one::<String>("license").cloned(),
+                    };
 
                     let parent = ctx
                         .matches
@@ -36,7 +56,12 @@ fn main() -> zora::ExitCode {
                         .map(PathBuf::as_path)
                         .unwrap_or_else(|| Path::new("."));
 
-                    match zora_cli::create_project(&name.to_string_lossy(), parent, &options) {
+                    match zora_cli::create_project_with_metadata(
+                        &name.to_string_lossy(),
+                        parent,
+                        &options,
+                        &metadata,
+                    ) {
                         Ok(path) => {
                             println!("Created project at {}", path.display());
                             Ok(())

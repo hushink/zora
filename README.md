@@ -109,10 +109,13 @@ zora new my-app
 zora new my-app --builder
 zora new my-app --git
 zora new my-app --path ./services
+zora new my-app --description "Deploy helper" --author "Ada" --license MIT
 ```
 
 The default template uses `zora-derive`; `--builder` generates a builder-style
-example instead.
+example instead. `--description`, `--author`, and `--license` are written to
+`Cargo.toml`, and the description also becomes the application's about text.
+Generated projects depend on the current zora release line.
 
 ## Shell completion
 
@@ -149,6 +152,11 @@ inline value such as `-f=value`. Completion also includes the synthesized
 `help` and `completion` commands, their targets, and the supported shells. The
 generated scripts apply `Directive` values where the target shell supports
 them.
+
+Callbacks can attach hints for the shell with
+`CompletionResult::with_active_help("pick a profile")`. Active help is emitted
+as `:activehelp` protocol lines after candidates, and the generated scripts
+display it in the shell's message area.
 
 ## Async handlers
 
@@ -284,6 +292,11 @@ Command::new("app")
     .annotation("owner", "platform") // arbitrary command metadata
     .action(|_| Ok(()));
 ```
+
+Flags can be collected under a heading in `--help` with
+`.flag_group(Group::new("network", "Network"))` and `.help_group("network")` on
+each flag. Groups render after ungrouped flags in `Group::order` order;
+referencing an unknown group fails validation.
 
 ## Status
 
