@@ -106,9 +106,13 @@ impl Command {
                 {
                     return Ok(version_request(&path));
                 }
-                let flag = find_flag(current, &inherited, name)
-                    .ok_or_else(|| unknown_flag(name, current, &inherited))
-                    .map_err(|error| attach_path(error, &path))?;
+                let Some(flag) = find_flag(current, &inherited, name) else {
+                    if current.allow_unknown_flags {
+                        positional_tokens.push(OsString::from(text));
+                        continue;
+                    }
+                    return Err(attach_path(unknown_flag(name, current, &inherited), &path));
+                };
                 let raw = if flag.parser.takes_value {
                     match inline_value {
                         Some(value) => value,
@@ -140,9 +144,11 @@ impl Command {
                     return Ok(version_request(&path));
                 }
                 let first = text[1..].chars().next().expect("checked length");
-                if looks_like_negative_number(text)
-                    && find_shorthand(current, &inherited, first).is_none()
-                {
+                let is_positional = (looks_like_negative_number(text)
+                    && find_shorthand(current, &inherited, first).is_none())
+                    || (current.allow_unknown_flags
+                        && !shorthands_resolvable(text, current, &inherited));
+                if is_positional {
                     positional_tokens.push(token);
                 } else {
                     parse_shorthands(text, current, &inherited, &mut argv, &mut flag_values)
@@ -386,6 +392,18 @@ impl Command {
         }
         Ok(Parsed::Run(Invocation::new(path, matches, warnings)))
     }
+}
+
+fn shorthands_resolvable(text: &str, current: &Command, inherited: &[&Flag]) -> bool {
+    for short in text[1..].chars() {
+        let Some(flag) = find_shorthand(current, inherited, short) else {
+            return false;
+        };
+        if flag.parser.takes_value {
+            return true;
+        }
+    }
+    true
 }
 
 fn version_request(path: &[String]) -> Parsed {

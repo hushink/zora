@@ -37,6 +37,7 @@ pub struct Command {
     pub(crate) silence_errors: bool,
     pub(crate) silence_usage: bool,
     pub(crate) disable_flag_parsing: bool,
+    pub(crate) allow_unknown_flags: bool,
     pub(crate) aliases: Vec<String>,
     pub(crate) hidden: bool,
     pub(crate) deprecated: Option<String>,
@@ -182,6 +183,7 @@ impl Command {
             silence_errors: false,
             silence_usage: false,
             disable_flag_parsing: false,
+            allow_unknown_flags: false,
             aliases: Vec::new(),
             hidden: false,
             deprecated: None,
@@ -342,6 +344,17 @@ impl Command {
     /// argument. Declare a variadic positional to accept arbitrary arguments.
     pub fn disable_flag_parsing(mut self) -> Self {
         self.disable_flag_parsing = true;
+        self
+    }
+
+    /// Collects unknown flags as positional arguments instead of rejecting
+    /// them.
+    ///
+    /// Known flags still parse normally. Unknown flags do not consume a
+    /// following value, and a short cluster containing an unknown shorthand is
+    /// passed through as one positional token.
+    pub fn allow_unknown_flags(mut self) -> Self {
+        self.allow_unknown_flags = true;
         self
     }
 

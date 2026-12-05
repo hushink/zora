@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Command::disable_flag_parsing` (and `#[zora(disable_flag_parsing)]`) forwards
   all remaining tokens, including flags and `--`, to a variadic positional;
   `Matches::get_positional_many` reads the collected values.
+- `Command::allow_unknown_flags` (and `#[zora(allow_unknown_flags)]`) collects
+  unknown flags as positional arguments while known flags and subcommands
+  continue to parse normally.
 - `Command::persistent_flags` for reading the flags a command exposes to its
   descendants.
 - `Command::configure_subcommand` for attaching behavior to derived trees.

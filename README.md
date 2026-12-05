@@ -22,7 +22,8 @@ cobra.
   alignment, and terminal-width wrapping that handles CJK text.
 - Shell completion for bash, zsh, fish, and PowerShell, with dynamic callbacks.
 - Did-you-mean suggestions, deprecated commands/flags, hidden commands/flags,
-  custom flag value placeholders, prefix matching, and command groups.
+  custom flag value placeholders, unknown-flag passthrough, prefix matching,
+  and command groups.
 - Opt-in `async` handlers with no runtime dependency.
 - Companion crates: `zora-derive` for derives, `zora-doc` for Markdown and man
   page generation, and `zora-cli` for project scaffolding.
@@ -240,6 +241,7 @@ Command::new("app")
     .silence_usage()                 // omit usage from usage errors
     .silence_errors()                // suppress error output entirely
     .disable_flag_parsing()          // forward raw arguments (wrapper commands)
+    .allow_unknown_flags()           // keep unknown flags as positionals
     .action(|_| Ok(()));
 ```
 

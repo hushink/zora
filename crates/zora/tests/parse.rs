@@ -16,6 +16,48 @@ fn expect_run(parsed: Parsed) -> Invocation {
 }
 
 #[test]
+fn unknown_flags_are_collected_when_allowed() {
+    let command = runnable("app")
+        .allow_unknown_flags()
+        .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+        .positional(Positional::new("args").num_args(0..));
+
+    let invocation = expect_run(
+        command
+            .try_parse_from(["app", "-v", "--unknown", "--other=1", "-x", "value"])
+            .unwrap(),
+    );
+
+    assert!(invocation.matches().get_flag("verbose"));
+    let args: Vec<String> = invocation
+        .matches()
+        .get_positional_many("args")
+        .iter()
+        .map(|value| value.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(args, ["--unknown", "--other=1", "-x", "value"]);
+}
+
+#[test]
+fn mixed_unknown_short_clusters_are_collected_whole() {
+    let command = runnable("app")
+        .allow_unknown_flags()
+        .flag(Flag::new("verbose", ValueParser::bool()).short('v'))
+        .positional(Positional::new("args").num_args(0..));
+
+    let invocation = expect_run(command.try_parse_from(["app", "-vx"]).unwrap());
+
+    assert!(!invocation.matches().get_flag("verbose"));
+    let args: Vec<String> = invocation
+        .matches()
+        .get_positional_many("args")
+        .iter()
+        .map(|value| value.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(args, ["-vx"]);
+}
+
+#[test]
 fn disabled_flag_parsing_collects_raw_arguments() {
     let command = runnable("app").subcommand(
         Command::new("exec")

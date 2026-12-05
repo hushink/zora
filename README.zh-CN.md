@@ -18,7 +18,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
   persistent post-run（叶 → 根）。
 - 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、对 CJK 友好的终端宽度折行。
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
-- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、前缀匹配、命令分组。
+- did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、未知 flag 透传、前缀匹配、命令分组。
 - 可选 `async` handler，不绑定任何 runtime。
 - 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man 文档生成）与
   `zora-cli`（项目脚手架）。
@@ -224,6 +224,7 @@ Command::new("app")
     .silence_usage()                 // 用法错误中省略 usage
     .silence_errors()                // 完全关闭错误输出
     .disable_flag_parsing()          // 透传原始参数（wrapper 命令）
+    .allow_unknown_flags()           // 未知 flag 保留为位置参数
     .action(|_| Ok(()));
 ```
 

@@ -208,6 +208,28 @@ fn reads_default_subcommands() {
 
 #[derive(ZoraParser)]
 #[allow(dead_code)]
+#[zora(name = "app", allow_unknown_flags)]
+struct AllowUnknownFlags {
+    #[zora(short = 'v')]
+    verbose: bool,
+    #[zora(positional)]
+    args: Vec<String>,
+}
+
+#[test]
+fn reads_allow_unknown_flags() {
+    let command = AllowUnknownFlags::command().action(|_| Ok(()));
+    let invocation = match command.try_parse_from(["app", "--mystery", "-v"]).unwrap() {
+        Parsed::Run(invocation) => invocation,
+        other => panic!("expected a runnable invocation, got {other:?}"),
+    };
+
+    assert!(invocation.matches().get_flag("verbose"));
+    assert_eq!(invocation.matches().get_positional_many("args").len(), 1);
+}
+
+#[derive(ZoraParser)]
+#[allow(dead_code)]
 #[zora(name = "exec", disable_flag_parsing)]
 struct Passthrough {
     #[zora(positional)]
