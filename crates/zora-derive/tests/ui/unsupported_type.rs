@@ -1,12 +1,12 @@
 #![allow(dead_code)]
 
-use std::time::Duration;
+use std::collections::HashMap;
 
 use zora_derive::ZoraParser;
 
 #[derive(ZoraParser)]
 struct App {
-    value: Duration,
+    value: HashMap<String, String>,
 }
 
 fn main() {}

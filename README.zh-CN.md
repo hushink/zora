@@ -16,7 +16,8 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
   短 flag 组合、`--` 终止符、flag 与位置参数交错，以及 `--color[=WHEN]`
   形式的可选值 flag。
 - persistent flag 向子命令继承、声明式位置参数、类型化取值
-  （`get_one` / `get_many` / `try_get_*`）。
+  （`get_one` / `get_many` / `try_get_*`），包括 Duration、IP/SocketAddr
+  和 NonZero 整数。
 - 生命周期钩子：persistent pre-run（根 → 叶）、pre-run、action、post-run、
   persistent post-run（叶 → 根）。
 - 自动 help：命令分组、aliases、示例、颜色、Unicode 对齐、对 CJK 友好的终端宽度折行。

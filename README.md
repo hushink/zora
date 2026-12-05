@@ -18,7 +18,8 @@ cobra.
   short-flag clusters, `--` terminator, interspersed positionals, and
   optional-value flags such as `--color[=WHEN]`.
 - Persistent flags inherited by subcommands, declarative positionals, typed
-  values (`ValueParser`) with `get_one` / `get_many` / `try_get_*`.
+  values (`ValueParser`) with `get_one` / `get_many` / `try_get_*`, including
+  durations, IP/socket addresses, and NonZero integers.
 - Lifecycle hooks: persistent pre-run (root → leaf), pre-run, action,
   post-run, persistent post-run (leaf → root).
 - Automatic help with groups, aliases, examples, colors, Unicode-aware
