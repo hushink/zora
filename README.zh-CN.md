@@ -24,7 +24,7 @@ zora 的核心是**运行时命令树**：构造命令、挂载 flag 与位置�
 - bash/zsh/fish/PowerShell 补全脚本与动态补全回调。
 - did-you-mean 建议、deprecated 命令与 flag、hidden 命令与 flag、自定义 flag 取值占位符、环境变量回退、未知 flag 透传、前缀匹配、命令分组、command/flag annotations。
 - 可选 `async` handler，不绑定任何 runtime。
-- 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man 文档生成）与
+- 配套 crate：`zora-derive`（derive 宏）、`zora-doc`（Markdown/man/YAML 文档生成）与
   `zora-cli`（项目脚手架）。
 - `--no-default-features` 构建时核心**零第三方依赖**。
 
@@ -141,7 +141,8 @@ flag 内联值也会自动补全。补全候选还包含合成的 `help`、`comp
 
 回调可用 `CompletionResult::with_active_help("pick a profile")` 附加提示。
 ActiveHelp 会在候选之后以 `:activehelp` 协议行输出，生成的脚本会在 shell
-的消息区域显示。
+的消息区域显示。使用 `--no-descriptions` 生成脚本时，脚本会调用
+`__completeNoDesc` 协议命令，应用将省略候选描述。
 
 ## Async
 
@@ -172,6 +173,10 @@ async fn main() -> zora::ExitCode {
 `#[zora(possible_values = "a,b")]` 约束 flag 或位置参数的取值，
 `#[zora(value_delimiter = ',')]` 按分隔符拆分取值，
 `#[zora(deprecated = "...")]` 标记命令或 flag 为 deprecated，
+`#[zora(ignore_unknown_flags)]` 忽略未知 flag，
+`#[zora(error_prefix = "...")]` 为错误输出加前缀，
+`#[zora(annotation = "key=value")]` 附加命令或 flag 元数据，
+`#[zora(help_group = "...")]` 把 flag 放入由 `Command::flag_group` 声明的分组，
 `#[zora(flatten)]` 合并另一个 `ZoraParser` 结构体的字段，
 `#[zora(action = "path")]` 直接绑定 action；启用 zora 的 `async` feature 后，
 `#[zora(action_async = "path")]` 与异步钩子属性（`pre_run_async`、
@@ -214,13 +219,16 @@ fn main() -> zora::ExitCode {
 
 ## 文档生成
 
-`zora-doc` 渲染 Markdown 与 roff man 页面，并为可见命令树逐命令写文件。
+`zora-doc` 渲染 Markdown、roff man 页面与 YAML 描述，并为可见命令树逐命令写文件。
 子命令页面会列出从祖先命令继承的 persistent flag。
 
 ```rust
 zora_doc::write_markdown_tree(&App::command(), "target/docs")?;
 zora_doc::write_man_tree(&App::command(), "target/man")?;
+zora_doc::write_yaml_tree(&App::command(), "target/yaml")?;
 ```
+
+`render_yaml` 生成机器可读描述，包含命令元数据、位置参数、选项、继承选项和直接子命令。
 
 使用 `render_man_with_options` 或 `write_man_tree_with_options` 配合
 `ManOptions` 可设置 man section、date、source 和 manual 名称。
@@ -231,6 +239,7 @@ zora_doc::write_man_tree(&App::command(), "target/man")?;
 ```rust
 zora_doc::write_markdown_tree_nested(&App::command(), "target/docs")?;
 zora_doc::write_man_tree_nested(&App::command(), "target/man")?;
+zora_doc::write_yaml_tree_nested(&App::command(), "target/yaml")?;
 ```
 
 ## Feature
@@ -279,7 +288,7 @@ Command::new("app")
 ## 状态
 
 工作区严格 TDD。`zora` 覆盖解析、校验、help、补全、钩子、async 执行与配置；
-`zora-doc` 生成 Markdown/man 文档；`zora-derive` 把结构体与枚举映射为命令树；
+`zora-doc` 生成 Markdown/man/YAML 文档；`zora-derive` 把结构体与枚举映射为命令树；
 `zora-cli` 负责项目脚手架。
 
 提供解析与 help 渲染的 Criterion 基准（`cargo bench -p zora`）。

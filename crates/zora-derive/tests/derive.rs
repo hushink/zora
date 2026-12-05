@@ -77,6 +77,99 @@ fn builds_command_metadata() {
 }
 
 #[test]
+fn builds_commands_with_recent_command_and_flag_features() {
+    #[derive(ZoraSubcommand)]
+    #[allow(dead_code)]
+    enum Features {
+        #[zora(
+            about = "Feature command",
+            ignore_unknown_flags,
+            error_prefix = "feature:",
+            annotation = "team=infra"
+        )]
+        Run {
+            #[zora(help_group = "output", annotation = "kind=format")]
+            format: Option<String>,
+        },
+    }
+
+    #[derive(ZoraParser)]
+    #[allow(dead_code)]
+    #[zora(
+        name = "app",
+        ignore_unknown_flags,
+        error_prefix = "fatal:",
+        annotation = "owner=platform",
+        annotation = "tier=core"
+    )]
+    struct App {
+        #[zora(help_group = "network", annotation = "kind=network")]
+        host: Option<String>,
+        #[zora(annotation = "kind=output")]
+        json: bool,
+        #[zora(subcommand)]
+        commands: Features,
+    }
+
+    let command = App::command()
+        .flag_group(zora::Group::new("network", "Network"))
+        .configure_subcommand("run", |command| {
+            command
+                .flag_group(zora::Group::new("output", "Output"))
+                .action(|_| Ok(()))
+        });
+
+    assert_eq!(command.error_prefix_text(), "fatal:");
+    assert_eq!(
+        command.annotations().get("owner").map(String::as_str),
+        Some("platform")
+    );
+    assert_eq!(
+        command.annotations().get("tier").map(String::as_str),
+        Some("core")
+    );
+
+    let host = command
+        .flags()
+        .find(|flag| flag.name() == "host")
+        .expect("host flag");
+    assert_eq!(host.help_group_id(), Some("network"));
+    assert_eq!(
+        host.annotations().get("kind").map(String::as_str),
+        Some("network")
+    );
+    let json = command
+        .flags()
+        .find(|flag| flag.name() == "json")
+        .expect("json flag");
+    assert_eq!(
+        json.annotations().get("kind").map(String::as_str),
+        Some("output")
+    );
+
+    let run = command.find_subcommand("run").expect("run subcommand");
+    assert_eq!(run.error_prefix_text(), "feature:");
+    assert_eq!(
+        run.annotations().get("team").map(String::as_str),
+        Some("infra")
+    );
+    let format = run
+        .flags()
+        .find(|flag| flag.name() == "format")
+        .expect("format flag");
+    assert_eq!(format.help_group_id(), Some("output"));
+    assert_eq!(
+        format.annotations().get("kind").map(String::as_str),
+        Some("format")
+    );
+
+    assert!(matches!(
+        command.try_parse_from(["app", "--unknown"]).unwrap(),
+        Parsed::Help { .. }
+    ));
+}
+
+#[test]
 fn derived_tree_runs_after_attaching_actions() {
     let command = App::command()
         .configure_subcommand("serve", |command| command.action(|_| Ok(())))

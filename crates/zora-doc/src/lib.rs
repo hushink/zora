@@ -370,6 +370,155 @@ fn render_man_inner(
     out
 }
 
+/// Renders a YAML description for a command.
+pub fn render_yaml(command: &Command) -> String {
+    render_yaml_with_inherited(command, &[])
+}
+
+/// Renders a YAML description, listing persistent flags inherited from
+/// ancestor commands under `inherited_options`.
+pub fn render_yaml_with_inherited(command: &Command, inherited: &[&Flag]) -> String {
+    render_yaml_inner(command, inherited, &command.usage())
+}
+
+fn render_yaml_inner(command: &Command, inherited: &[&Flag], usage: &str) -> String {
+    let mut out = String::new();
+    write_yaml_field(&mut out, 0, "name", command.name());
+    if let Some(about) = command.about_text() {
+        write_yaml_field(&mut out, 0, "synopsis", about);
+    }
+    if let Some(description) = command.long_about_text() {
+        write_yaml_field(&mut out, 0, "description", description);
+    }
+    if let Some(version) = command.version_text() {
+        write_yaml_field(&mut out, 0, "version", version);
+    }
+    write_yaml_field(&mut out, 0, "usage", usage);
+    if let Some(example) = command.examples() {
+        write_yaml_field(&mut out, 0, "example", example);
+    }
+    if !command.aliases().is_empty() {
+        write_yaml_list(&mut out, 0, "aliases", command.aliases());
+    }
+
+    let positionals = command.positionals();
+    if !positionals.is_empty() {
+        let _ = writeln!(out, "arguments:");
+        for positional in positionals {
+            let _ = writeln!(out, "  - name: {}", yaml_quoted(positional.name()));
+            write_yaml_bool(&mut out, 4, "required", positional.is_required());
+            let _ = writeln!(out, "    min_values: {}", positional.min_values());
+            if let Some(max) = positional.max_values() {
+                let _ = writeln!(out, "    max_values: {max}");
+            }
+            if let Some(help) = positional.help_text() {
+                write_yaml_field(&mut out, 4, "usage", help);
+            }
+            if !positional.possible_value_list().is_empty() {
+                write_yaml_list(
+                    &mut out,
+                    4,
+                    "possible_values",
+                    positional.possible_value_list(),
+                );
+            }
+        }
+    }
+
+    write_yaml_flags(&mut out, "options", command.flags());
+    write_yaml_flags(&mut out, "inherited_options", inherited.iter().copied());
+
+    let subcommands: Vec<&Command> = visible_subcommands(command).collect();
+    if !subcommands.is_empty() {
+        let _ = writeln!(out, "subcommands:");
+        for subcommand in subcommands {
+            let _ = writeln!(out, "  - name: {}", yaml_quoted(subcommand.name()));
+            if let Some(about) = subcommand.about_text() {
+                write_yaml_field(&mut out, 4, "synopsis", about);
+            }
+            if subcommand.is_deprecated() {
+                write_yaml_bool(&mut out, 4, "deprecated", true);
+            }
+        }
+    }
+
+    out
+}
+
+fn write_yaml_flags<'a>(out: &mut String, key: &str, flags: impl IntoIterator<Item = &'a Flag>) {
+    let flags: Vec<&Flag> = flags
+        .into_iter()
+        .filter(|flag| !flag.is_hidden() && !flag.is_deprecated())
+        .collect();
+    if flags.is_empty() {
+        return;
+    }
+
+    let _ = writeln!(out, "{key}:");
+    for flag in flags {
+        let _ = writeln!(out, "  - name: {}", yaml_quoted(flag.name()));
+        if let Some(short) = flag.short_char() {
+            write_yaml_field(out, 4, "shorthand", &short.to_string());
+        }
+        if let Some(help) = flag.help_text() {
+            write_yaml_field(out, 4, "usage", help);
+        }
+        if let Some(value_name) = flag.value_name_text() {
+            write_yaml_field(out, 4, "value_name", value_name);
+        }
+        if let Some(default) = flag.default_value_raw() {
+            write_yaml_field(out, 4, "default_value", &default.to_string_lossy());
+        }
+        if let Some(env) = flag.env_var() {
+            write_yaml_field(out, 4, "env", env);
+        }
+        if flag.is_required() {
+            write_yaml_bool(out, 4, "required", true);
+        }
+        if flag.is_multiple() {
+            write_yaml_bool(out, 4, "multiple", true);
+        }
+        if let Some(delimiter) = flag.delimiter() {
+            write_yaml_field(out, 4, "value_delimiter", &delimiter.to_string());
+        }
+        if !flag.possible_value_list().is_empty() {
+            write_yaml_list(out, 4, "possible_values", flag.possible_value_list());
+        }
+    }
+}
+
+fn write_yaml_field(out: &mut String, indent: usize, key: &str, value: &str) {
+    let _ = writeln!(out, "{}{key}: {}", " ".repeat(indent), yaml_quoted(value));
+}
+
+fn write_yaml_bool(out: &mut String, indent: usize, key: &str, value: bool) {
+    let _ = writeln!(out, "{}{key}: {value}", " ".repeat(indent));
+}
+
+fn write_yaml_list(out: &mut String, indent: usize, key: &str, values: &[String]) {
+    let _ = writeln!(out, "{}{key}:", " ".repeat(indent));
+    for value in values {
+        let _ = writeln!(out, "{}  - {}", " ".repeat(indent), yaml_quoted(value));
+    }
+}
+
+fn yaml_quoted(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len() + 2);
+    escaped.push('"');
+    for character in value.chars() {
+        match character {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            other => escaped.push(other),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
 /// Writes Markdown files for a command and its visible subcommands.
 ///
 /// Direct subcommands are written alongside the root page. Use
@@ -493,6 +642,132 @@ pub fn write_man_tree_nested_with_options(
         &mut written,
     )?;
     Ok(written)
+}
+
+/// Writes YAML files for a command and its visible subcommands.
+///
+/// Direct subcommands are written alongside the root file. Use
+/// [`write_yaml_tree_nested`] when the tree contains same-named commands under
+/// different parents.
+pub fn write_yaml_tree(
+    command: &Command,
+    directory: impl AsRef<Path>,
+) -> std::io::Result<Vec<PathBuf>> {
+    let directory = directory.as_ref();
+    fs::create_dir_all(directory)?;
+
+    let mut written = Vec::new();
+    let command_path = vec![command.name().to_owned()];
+    write_yaml_recursive(
+        command,
+        command,
+        directory,
+        &command_path,
+        &[],
+        &mut written,
+    )?;
+    Ok(written)
+}
+
+/// Writes YAML files using a hierarchical layout.
+///
+/// The root file and its direct subcommands are written to `directory`. Deeper
+/// descendants are written into a directory named after their parent, so
+/// same-named commands under different parents do not overwrite each other.
+pub fn write_yaml_tree_nested(
+    command: &Command,
+    directory: impl AsRef<Path>,
+) -> std::io::Result<Vec<PathBuf>> {
+    let directory = directory.as_ref();
+    fs::create_dir_all(directory)?;
+
+    let mut written = Vec::new();
+    let command_path = vec![command.name().to_owned()];
+    write_yaml_nested(
+        command,
+        command,
+        directory,
+        &command_path,
+        true,
+        &[],
+        &mut written,
+    )?;
+    Ok(written)
+}
+
+fn write_yaml_recursive(
+    root: &Command,
+    command: &Command,
+    directory: &Path,
+    command_path: &[String],
+    inherited: &[&Flag],
+    written: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
+    let path = directory.join(format!("{}.yaml", command.name()));
+    fs::write(&path, render_yaml_inner(command, inherited, &usage))?;
+    written.push(path);
+
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
+    for subcommand in visible_subcommands(command) {
+        let mut child_path = command_path.to_vec();
+        child_path.push(subcommand.name().to_owned());
+        write_yaml_recursive(
+            root,
+            subcommand,
+            directory,
+            &child_path,
+            &child_inherited,
+            written,
+        )?;
+    }
+    Ok(())
+}
+
+fn write_yaml_nested(
+    root: &Command,
+    command: &Command,
+    file_directory: &Path,
+    command_path: &[String],
+    is_root: bool,
+    inherited: &[&Flag],
+    written: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let usage = root
+        .usage_for_path(command_path)
+        .unwrap_or_else(|| command.usage());
+    let path = file_directory.join(format!("{}.yaml", command.name()));
+    fs::write(&path, render_yaml_inner(command, inherited, &usage))?;
+    written.push(path);
+
+    let child_directory = if is_root {
+        file_directory.to_path_buf()
+    } else {
+        file_directory.join(command.name())
+    };
+    let mut child_inherited: Vec<&Flag> = inherited.to_vec();
+    child_inherited.extend(command.persistent_flags());
+    let children: Vec<&Command> = visible_subcommands(command).collect();
+    if !children.is_empty() {
+        fs::create_dir_all(&child_directory)?;
+    }
+    for child in children {
+        let mut child_path = command_path.to_vec();
+        child_path.push(child.name().to_owned());
+        write_yaml_nested(
+            root,
+            child,
+            &child_directory,
+            &child_path,
+            false,
+            &child_inherited,
+            written,
+        )?;
+    }
+    Ok(())
 }
 
 fn write_markdown_recursive(

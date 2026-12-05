@@ -50,9 +50,18 @@ impl Command {
         if !argv.is_empty() {
             argv.remove(0);
         }
-        if argv.first().and_then(|arg| arg.to_str()) == Some("__complete") {
+        if let Some(marker) = argv.first().and_then(|arg| arg.to_str())
+            && (marker == "__complete" || marker == "__completeNoDesc")
+        {
+            let no_descriptions = marker == "__completeNoDesc";
             let tokens = argv.split_off(1);
-            return Ok(Parsed::Complete(self.complete_from(tokens)));
+            let result = self.complete_from(tokens);
+            let result = if no_descriptions {
+                result.without_descriptions()
+            } else {
+                result
+            };
+            return Ok(Parsed::Complete(result));
         }
         if argv.is_empty()
             && let Some(default) = &self.default_subcommand

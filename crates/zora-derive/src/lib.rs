@@ -52,6 +52,9 @@ struct CommandAttrs {
     deprecated: Option<String>,
     disable_flag_parsing: bool,
     allow_unknown_flags: bool,
+    ignore_unknown_flags: bool,
+    error_prefix: Option<String>,
+    annotations: Vec<(String, String)>,
     action: Option<syn::Path>,
     action_async: Option<syn::Path>,
     persistent_pre_run_async: Option<syn::Path>,
@@ -75,6 +78,8 @@ struct FieldAttrs {
     env: Option<String>,
     value_delimiter: Option<char>,
     deprecated: Option<String>,
+    help_group: Option<String>,
+    annotations: Vec<(String, String)>,
     value_parser: Option<syn::Expr>,
     possible_values: Vec<String>,
     subcommand: bool,
@@ -287,6 +292,18 @@ fn base_command_expr(attrs: &CommandAttrs, name: &str) -> TokenStream2 {
     if attrs.allow_unknown_flags {
         expr = quote!(#expr.allow_unknown_flags());
     }
+    if attrs.ignore_unknown_flags {
+        expr = quote!(#expr.ignore_unknown_flags());
+    }
+    if let Some(prefix) = &attrs.error_prefix {
+        let lit = LitStr::new(prefix, Span::call_site());
+        expr = quote!(#expr.error_prefix(#lit));
+    }
+    for (key, value) in &attrs.annotations {
+        let key = LitStr::new(key, Span::call_site());
+        let value = LitStr::new(value, Span::call_site());
+        expr = quote!(#expr.annotation(#key, #value));
+    }
     if let Some(action) = &attrs.action {
         expr = quote!(#expr.action(#action));
     }
@@ -335,6 +352,8 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.hidden
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
+            || attrs.help_group.is_some()
+            || !attrs.annotations.is_empty()
             || !attrs.possible_values.is_empty()
         {
             return Err(syn::Error::new_spanned(
@@ -368,6 +387,8 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.deprecated.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
+            || attrs.help_group.is_some()
+            || !attrs.annotations.is_empty()
             || !attrs.possible_values.is_empty()
         {
             return Err(syn::Error::new_spanned(
@@ -398,10 +419,12 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
             || attrs.deprecated.is_some()
             || attrs.value_name.is_some()
             || attrs.value_parser.is_some()
+            || attrs.help_group.is_some()
+            || !attrs.annotations.is_empty()
         {
             return Err(syn::Error::new_spanned(
                 field,
-                "short, global, default, default_missing, hidden, env, value_delimiter, deprecated, value_name, and value_parser are not supported on positional arguments",
+                "short, global, default, default_missing, hidden, env, value_delimiter, deprecated, value_name, value_parser, help_group, and annotation are not supported on positional arguments",
             ));
         }
         let (container, _) = container(&field.ty)?;
@@ -448,6 +471,10 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
         let lit = LitStr::new(help, Span::call_site());
         expr = quote!(#expr.help(#lit));
     }
+    if let Some(group) = &attrs.help_group {
+        let lit = LitStr::new(group, Span::call_site());
+        expr = quote!(#expr.help_group(#lit));
+    }
     if matches!(container, Container::Vec) {
         expr = quote!(#expr.multiple());
     }
@@ -475,6 +502,11 @@ fn field_spec(field: &Field, attrs: FieldAttrs) -> syn::Result<FieldSpec> {
     }
     if attrs.hidden {
         expr = quote!(#expr.hidden());
+    }
+    for (key, value) in &attrs.annotations {
+        let key = LitStr::new(key, Span::call_site());
+        let value = LitStr::new(value, Span::call_site());
+        expr = quote!(#expr.annotation(#key, #value));
     }
     if !attrs.possible_values.is_empty() {
         let values = attrs
@@ -624,6 +656,12 @@ fn command_attrs(attrs: &[Attribute]) -> syn::Result<CommandAttrs> {
                 parsed.disable_flag_parsing = true;
             } else if meta.path.is_ident("allow_unknown_flags") {
                 parsed.allow_unknown_flags = true;
+            } else if meta.path.is_ident("ignore_unknown_flags") {
+                parsed.ignore_unknown_flags = true;
+            } else if meta.path.is_ident("error_prefix") {
+                parsed.error_prefix = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("annotation") {
+                parsed.annotations.push(annotation_value(&meta)?);
             } else if meta.path.is_ident("action") {
                 let value = string_value(&meta)?;
                 parsed.action =
@@ -686,6 +724,10 @@ fn field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 parsed.value_delimiter = Some(value.value());
             } else if meta.path.is_ident("deprecated") {
                 parsed.deprecated = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("help_group") {
+                parsed.help_group = Some(string_value(&meta)?);
+            } else if meta.path.is_ident("annotation") {
+                parsed.annotations.push(annotation_value(&meta)?);
             } else if meta.path.is_ident("flatten") {
                 parsed.flatten = true;
             } else if meta.path.is_ident("value_parser") {
@@ -756,6 +798,17 @@ fn doc_comment(attrs: &[Attribute]) -> Option<String> {
 
 fn string_value(meta: &ParseNestedMeta<'_>) -> syn::Result<String> {
     Ok(meta.value()?.parse::<LitStr>()?.value())
+}
+
+fn annotation_value(meta: &ParseNestedMeta<'_>) -> syn::Result<(String, String)> {
+    let value = string_value(meta)?;
+    let Some((key, value)) = value.split_once('=') else {
+        return Err(meta.error("annotation must use \"key=value\""));
+    };
+    if key.is_empty() {
+        return Err(meta.error("annotation key cannot be empty"));
+    }
+    Ok((key.to_owned(), value.to_owned()))
 }
 
 fn path_value(meta: &ParseNestedMeta<'_>) -> syn::Result<syn::Path> {
